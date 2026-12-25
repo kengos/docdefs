@@ -30,6 +30,15 @@ pub use schema::{
 /// are parse errors (like the template wire): a mistyped top-level key is
 /// loud, not a silently dropped dictionary that would flood every binding
 /// with `unknown_data_key`.
+// `cfg_attr(doc, …)`: for the readers of the Rust docs only. A plain doc
+// comment would also go into the JSON Schema's description.
+#[cfg_attr(
+    doc,
+    doc = "\nRead a document with [`parse_definitions`]. The limits on its depth and its \
+           number of schema nodes ([`MAX_SCHEMA_DEPTH`], [`MAX_SCHEMA_NODES`], \
+           [`MAX_ENUM_VALUES`]) are checked there, not by this type's `Deserialize`: \
+           a `Definitions` read with `serde` directly has none of them."
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

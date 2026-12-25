@@ -9,6 +9,10 @@
 - Checking a large document is faster.
 - The JSON Schema of the `schema` feature no longer allows `null` for `enum` and
   `items`, which `parse_definitions` refuses.
+- The documentation says what `check_params` does with params that are not an
+  object, that a `Finding` holds the input's own text, which limits a direct
+  `serde` read of `Definitions` skips, and where `yaml::from_value` differs from
+  `yaml::from_str`.
 
 ## 0.1.0
 
@@ -23,8 +27,9 @@ The first version, moved out of `shojiku-core`:
 What differs from `shojiku-core` 0.3:
 
 - The YAML parser is serde-saphyr. An unquoted number is a number however it
-  is written: `0123` and `1_000` are, and an integer past 64 bits is rounded.
-  Quote a value to keep its text.
+  is written: `0123` and `1_000` are. An integer past 64 bits is rounded, but
+  `example`, `enum` and `recommendedStyle` of definitions refuse one of 65 to
+  128 bits. Quote a value to keep its text.
 - A key with no value where a list or a mapping belongs is an error that names
   `[]` or `{}`. It was read as an empty one, and `enum:` or `items:` with no
   value as a key that is not there.
