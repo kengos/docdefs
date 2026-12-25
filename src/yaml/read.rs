@@ -4,39 +4,65 @@
 //! rules for the field it lands in (`text: 2024` is the string `"2024"`),
 //! and the error carries its line/column. The subtree read is this module's
 //! `Deserializer` over [`Value`], which is strict the way a tree is: a scalar
-//! is the type it was read as. A `null` where a list or a mapping (a struct
-//! included) is wanted reads as an empty one, as the read it replaced did —
-//! a document laid over another clears a table that way. Its error keeps
-//! what `serde` failed on as a [`Fault`](super::fault::Fault), beside the
-//! message.
+//! is the type it was read as. Its error keeps what `serde` failed on as a
+//! [`Fault`], beside the message.
+//!
+//! In both, a `null` is no list, mapping or struct: only an `Option` (as
+//! `None`) and a unit take it.
+//!
+//! The subtree read answers as `serde` does when it reads a buffered enum
+//! again (its private `ContentDeserializer`): a non-negative integer is read
+//! as unsigned, so a variant named by its index reads; a unit takes an empty
+//! mapping, and a unit struct an empty mapping or list. A failure `serde`
+//! reports from inside a buffered enum loses its path, and a caller finds it
+//! by reading the same node from the tree ([`trace`]) and comparing the two
+//! failures. Where the two still differ, they refuse in other words (e.g. an
+//! enum read from neither a name nor a one-key mapping), and the caller knows
+//! only that the failure is not the one it was looking for.
+//!
+//! A null where the hint is a list or a mapping is refused here, in words that
+//! say what to write. Every other hinted read (the scalars, `str`, `seq`,
+//! `map`, `struct`, `identifier`) forwards to `deserialize_any`, so it calls the visitor where
+//! `serde` refuses a kind the hint does not name without calling it. The two
+//! agree only while every visitor refuses a kind its hint does not name, as
+//! every derived one does; a visitor that takes, say, an integer through
+//! `deserialize_str` would read here and fail there.
 
 use super::error::{YamlError, YamlErrorKind};
-use super::fault::TreeError;
+use super::fault::{Fault, NO_LIST, NO_MAPPING, TreeError};
 use super::parser;
 use super::value::Value;
 use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
 use serde::de::{DeserializeOwned, Deserializer, Error as _, IntoDeserializer, Visitor};
+use serde_path_to_error::{Path, Segment};
 use std::cell::Cell;
 
-pub(super) fn typed<T: DeserializeOwned>(source: &str) -> Result<T, YamlError> {
+/// Reads `source` into `T`. `tree` is the tree of the same source: it tells
+/// a null from the other nodes a list or a mapping is refused at.
+pub(super) fn typed<T: DeserializeOwned>(source: &str, tree: &Value) -> Result<T, YamlError> {
     // The path of a structural failure, kept aside: the parser's error
     // type is what the read hands back.
     let path = Cell::new(None);
-    parser::read(source, |de| {
-        serde_path_to_error::deserialize(de).map_err(keeping_path(&path))
+    parser::read(source, parser::Read::Typed, |de| {
+        serde_path_to_error::deserialize(de).map_err(|err| {
+            path.set(Some(err.path().clone()));
+            err.into_inner()
+        })
     })
-    .map_err(|err| YamlError::of_typed_read(&err, path.take()))
+    .map_err(|err| {
+        let path: Option<Path> = path.take();
+        let at_null = path.as_ref().and_then(|path| node_at(tree, path)) == Some(&Value::Null);
+        YamlError::of_typed_read(&err, path.map(|path| path.to_string()), at_null)
+    })
 }
 
-/// The error mapping of a typed read through `serde_path_to_error`: stores
-/// the failure's path in `path` and returns the inner `serde` error.
-pub(super) fn keeping_path<E>(
-    path: &Cell<Option<String>>,
-) -> impl FnOnce(serde_path_to_error::Error<E>) -> E + '_ {
-    move |err| {
-        path.set(Some(err.path().to_string()));
-        err.into_inner()
-    }
+/// The node `path` leads to below `tree`, when the tree holds it.
+fn node_at<'t>(tree: &'t Value, path: &Path) -> Option<&'t Value> {
+    path.iter()
+        .try_fold(tree, |node, segment| match (node, segment) {
+            (Value::Sequence(items), Segment::Seq { index }) => items.get(*index),
+            _ => node.get(&segment.to_string()),
+        })
 }
 
 pub(super) fn from_value<T: DeserializeOwned>(value: &Value) -> Result<T, YamlError> {
@@ -46,6 +72,21 @@ pub(super) fn from_value<T: DeserializeOwned>(value: &Value) -> Result<T, YamlEr
         YamlError::new(YamlErrorKind::Shape, inner.message)
             .at_path(path)
             .with_fault(Some(inner.fault))
+    })
+}
+
+/// A failed [`trace`]: what `serde` failed on, and where below the value read.
+pub struct Traced {
+    pub path: Path,
+    pub(crate) fault: Fault,
+}
+
+/// Reads a subtree as `from_value` does, keeping the failure's path as
+/// segments, for a caller that follows it back down the tree.
+pub fn trace<T: DeserializeOwned>(value: &Value) -> Result<T, Traced> {
+    serde_path_to_error::deserialize(value).map_err(|err| Traced {
+        path: err.path().clone(),
+        fault: err.into_inner().fault,
     })
 }
 
@@ -62,7 +103,10 @@ impl<'de> Deserializer<'de> for &'de Value {
         match self {
             Value::Null => visitor.visit_unit(),
             Value::Bool(b) => visitor.visit_bool(*b),
-            Value::Int(n) => visitor.visit_i64(*n),
+            Value::Int(n) => match u64::try_from(*n) {
+                Ok(n) => visitor.visit_u64(n),
+                Err(_) => visitor.visit_i64(*n),
+            },
             Value::UInt(n) => visitor.visit_u64(*n),
             Value::Float(f) => visitor.visit_f64(*f),
             Value::String(s) => visitor.visit_borrowed_str(s),
@@ -109,7 +153,7 @@ impl<'de> Deserializer<'de> for &'de Value {
 
     fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, TreeError> {
         match self {
-            Value::Null => visitor.visit_seq(SeqDeserializer::new(std::iter::empty::<&Value>())),
+            Value::Null => Err(TreeError::at_null(NO_LIST, &visitor)),
             _ => self.deserialize_any(visitor),
         }
     }
@@ -133,7 +177,7 @@ impl<'de> Deserializer<'de> for &'de Value {
 
     fn deserialize_map<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, TreeError> {
         match self {
-            Value::Null => visitor.visit_map(entries(&[])),
+            Value::Null => Err(TreeError::at_null(NO_MAPPING, &visitor)),
             _ => self.deserialize_any(visitor),
         }
     }
@@ -147,6 +191,25 @@ impl<'de> Deserializer<'de> for &'de Value {
         self.deserialize_map(visitor)
     }
 
+    fn deserialize_unit<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, TreeError> {
+        match self {
+            Value::Mapping(pairs) if pairs.is_empty() => visitor.visit_unit(),
+            _ => self.deserialize_any(visitor),
+        }
+    }
+
+    fn deserialize_unit_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, TreeError> {
+        match self {
+            Value::Mapping(pairs) if pairs.is_empty() => visitor.visit_unit(),
+            Value::Sequence(items) if items.is_empty() => visitor.visit_unit(),
+            _ => self.deserialize_any(visitor),
+        }
+    }
+
     fn deserialize_newtype_struct<V: Visitor<'de>>(
         self,
         _name: &'static str,
@@ -157,7 +220,7 @@ impl<'de> Deserializer<'de> for &'de Value {
 
     serde::forward_to_deserialize_any! {
         bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
-        bytes byte_buf unit unit_struct identifier ignored_any
+        bytes byte_buf identifier ignored_any
     }
 }
 

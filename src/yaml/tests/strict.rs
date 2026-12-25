@@ -1,12 +1,11 @@
-//! The strict tree read (`yaml::strict::trace`): it reads what the door's tree read
-//! reads, except where serde's buffered re-read differs (`strict.rs` lists
-//! how: a `null` is a unit value, a unit takes `{}`, a unit struct `{}` or
-//! `[]`, a non-negative integer is unsigned), and it keeps the failure's path
-//! as segments.
+//! The tree read as `serde` re-reads a buffered enum (`read.rs` lists how: a
+//! `null` is a unit value, a unit takes `{}`, a unit struct `{}` or `[]`, a
+//! non-negative integer is unsigned), through `trace`, which keeps the
+//! failure's path as segments.
 
 use crate::yaml::fault::Fault;
-use crate::yaml::strict::{Traced, trace};
-use crate::yaml::{Value, from_value, parse};
+use crate::yaml::read::{Traced, trace};
+use crate::yaml::{Value, parse};
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, Deserializer, MapAccess, Visitor};
 use std::collections::BTreeMap;
@@ -66,17 +65,30 @@ fn refused<T: DeserializeOwned>(yaml: &str) -> Fault {
 }
 
 #[test]
-fn every_kind_of_node_reads_as_the_door_reads_it() {
-    // Every type this suite reads is also refused once, so `trace`'s copy
-    // for it runs its failure path too.
+fn every_kind_of_node_reads_as_itself() {
     let yaml = "[~, true, -1, 18446744073709551615, 1.5, x, [1], {k: 2}]";
-    let door = from_value::<Vec<serde_json::Value>>(&tree(yaml)).expect("reads");
     assert_eq!(
         trace::<Vec<serde_json::Value>>(&tree(yaml)).ok(),
-        Some(door)
+        serde_json::json!([null, true, -1, 18_446_744_073_709_551_615_u64, 1.5, "x", [1], {"k": 2}])
+            .as_array()
+            .cloned()
     );
     let scalar = refused::<Vec<serde_json::Value>>("5");
     assert!(matches!(scalar, Fault::InvalidType { .. }), "{scalar:?}");
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(tag = "t")]
+enum Tagged {
+    First { n: u8 },
+}
+
+#[test]
+fn a_variant_named_by_its_index_reads() {
+    let first = trace::<Tagged>(&tree("{ t: 0, n: 3 }"));
+    assert_eq!(first.ok(), Some(Tagged::First { n: 3 }));
+    let other = refused::<Tagged>("{ t: 1, n: 3 }");
+    assert!(matches!(other, Fault::InvalidValue { .. }), "{other:?}");
 }
 
 #[test]
@@ -93,12 +105,10 @@ fn a_null_list_mapping_or_struct_is_refused_and_a_null_option_is_none() {
         refused::<Option<Vec<u8>>>("x"),
         Fault::InvalidType { .. }
     ));
-    // The door's own tree read takes the same `null` as an empty list.
-    assert!(from_value::<Vec<u8>>(&tree("~")).expect("reads").is_empty());
 }
 
 #[test]
-fn enums_and_newtype_structs_read_as_the_door_reads_them() {
+fn enums_and_newtype_structs_read() {
     assert!(matches!(trace::<Shape>(&tree("Dot")), Ok(Shape::Dot)));
     let line = trace::<Shape>(&tree("{ Line: 3 }")).ok();
     assert!(matches!(line, Some(Shape::Line(3))));
@@ -112,12 +122,9 @@ fn enums_and_newtype_structs_read_as_the_door_reads_them() {
 
 #[test]
 fn an_enum_is_not_read_from_a_mapping_of_no_key_or_of_two() {
-    // Both reads refuse it in the same words, whatever the keys name.
     for yaml in ["{}", "{ Line: 1, Dot: 2 }"] {
         let Fault::Custom(message) = refused::<Shape>(yaml) else { panic!("{yaml}") };
         assert!(message.contains("as its one key"), "{message}");
-        let door = from_value::<Shape>(&tree(yaml)).expect_err("refused");
-        assert!(door.message.contains("as its one key"), "{door}");
     }
 }
 
@@ -143,7 +150,7 @@ fn a_list_or_mapping_read_only_in_part_is_refused() {
 
 #[test]
 fn a_unit_takes_an_empty_mapping_and_a_unit_struct_an_empty_list_too() {
-    // As serde's buffered re-read does; the door's tree read refuses both.
+    // As serde's buffered re-read does.
     assert!(trace::<()>(&tree("{}")).is_ok());
     assert!(trace::<()>(&tree("~")).is_ok());
     assert!(matches!(refused::<()>("{a: 1}"), Fault::InvalidType { .. }));
@@ -155,6 +162,4 @@ fn a_unit_takes_an_empty_mapping_and_a_unit_struct_an_empty_list_too() {
         let refusal = refused::<Marker>(held);
         assert!(matches!(refusal, Fault::InvalidType { .. }), "{refusal:?}");
     }
-    assert!(from_value::<()>(&tree("{}")).is_err());
-    assert!(from_value::<Marker>(&tree("[]")).is_err());
 }

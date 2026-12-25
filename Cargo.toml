@@ -3,7 +3,7 @@ name = "docdefs"
 description = "Reads and checks a data dictionary (definitions.yml) and the data that fills it (params.json)"
 version = "0.1.0"
 edition = "2024"
-# What serde-saphyr 2.0 needs. Clippy warns about a newer std API; no gate
+# What serde-saphyr needs. Clippy warns about a newer std API; no gate
 # builds with this version.
 rust-version = "1.89"
 license = "MIT OR Apache-2.0 OR BSD-3-Clause"
@@ -27,11 +27,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The YAML parser behind `docdefs::yaml`. Without the default `comments`
 # feature: no comment text is read.
-# Held below 2.1: serde-saphyr 2.1 refuses a YAML null (`~`, `null`, or a key
-# with no value) where the field's type is a list or a mapping. This crate
-# reads one as empty and reports it (`NullAsEmpty`), so moving on is a
-# breaking change. .github/dependabot.yml holds the same bound.
-serde-saphyr = { version = ">=2.0, <2.1", default-features = false, features = ["deserialize", "serialize"] }
+serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize", "serialize"] }
 # Keeps the field path of a structural error (`properties.order.items`).
 serde_path_to_error = "0.1"
 thiserror = "2"

@@ -24,7 +24,7 @@ docdefs = "0.1"
 use docdefs::{check_params, parse_definitions, parse_params};
 
 fn main() -> Result<(), docdefs::Error> {
-    let (definitions, nulls) = parse_definitions(
+    let definitions = parse_definitions(
         r#"
 type: object
 required: [order]
@@ -37,7 +37,6 @@ properties:
       total: { type: number, format: currency, minimum: 0 }
 "#,
     )?;
-    assert!(nulls.is_empty());
 
     let params = parse_params(r#"{ "order": { "total": -1 } }"#)?;
     let mut findings = Vec::new();
@@ -53,8 +52,8 @@ properties:
   line and column where the parser knows them.
 - A document that can be read but does not fit is reported as `Finding`s,
   which are data: your program decides which are errors and how to word them.
-- A key with no value where a list or a mapping belongs is read as an empty
-  one, and `parse_definitions` returns where that happened.
+- A key with no value where a list or a mapping belongs is an error; an
+  empty one is `[]` or `{}`.
 
 `docdefs::yaml` reads and writes any other type through the same reader.
 

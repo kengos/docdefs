@@ -207,3 +207,9 @@ fn the_tree_s_own_error_displays_as_serde_words_it() {
     let err = Entry::deserialize(&tree("{ name: a, bogus: 1 }")).expect_err("unknown field");
     assert_eq!(err.to_string(), "unknown field `bogus`, expected `name`");
 }
+
+#[test]
+fn a_failure_reached_through_an_alias_keeps_its_fault() {
+    let fault = from_source::<Vec<Small>>("[{ n: 1, other: &e {} }, *e]");
+    assert_eq!(fault, Some(Fault::MissingField("n".to_owned())));
+}

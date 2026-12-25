@@ -6,7 +6,7 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(text) = std::str::from_utf8(data)
-        && let Ok((defs, _nulls)) = docdefs::parse_definitions(text)
+        && let Ok(defs) = docdefs::parse_definitions(text)
     {
         docdefs::check_definitions(&defs, &mut |_| ());
         docdefs::check_params(&defs, &serde_json::json!({}), &mut |_| ());

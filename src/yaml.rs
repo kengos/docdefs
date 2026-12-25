@@ -17,7 +17,7 @@
 //! - a non-finite number (`.nan`, `.inf`, and a number too large for an
 //!   `f64`), which poisons every computation and which `serde_json` would
 //!   silently turn into `null`. An integer wider than 64 bits is read
-//!   as a float;
+//!   as a float, rounded; quote one to keep its digits;
 //! - a local YAML tag (`!name`), which no document read here uses.
 //!   The standard tags (`!!str`) are the parser's to resolve; a value its
 //!   standard tag cannot be read as (`!!int abc`) is the parser's refusal,
@@ -34,8 +34,13 @@
 //! subtree, with the path but without a location.
 //!
 //! The scalar rules are the parser's (see `parser.rs` for its settings):
-//! only `true` and `false` are booleans, a plain number is a number however
+//! only `true` and `false` (also `True`, `TRUE`, …) are booleans, a plain
+//! number is a number however
 //! it is written (`0123` and `1_000` included), and `<<` is an ordinary key.
+//! A `null` (`~`, `null`, or a key with no value) is no list and no mapping:
+//! an empty one is written `[]` or `{}`. An input that holds no document at
+//! all still reads as an empty mapping or list from the source; its tree is
+//! [`Value::Null`], which [`from_value`] refuses there.
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -88,20 +93,12 @@ impl<'a> Document<'a> {
     /// Reads the document into `T`. A structural failure (an unknown key, a
     /// wrong type, a bad variant) carries the field path and the parser's
     /// line/column.
+    ///
+    /// A quoted number (`"10"`) is a string and is refused where `T` wants a
+    /// number. Each newtype struct counts as one more level of nesting, so a
+    /// recursive one is refused before the document reaches [`MAX_DEPTH`].
     pub fn typed<T: DeserializeOwned>(&self) -> Result<T, YamlError> {
-        read::typed(self.source)
-    }
-
-    /// [`Self::typed`], and each place where serde-saphyr 2.0 read a YAML
-    /// null (`~`, `null`, `Null`, `NULL`, or a key with no value) as an empty
-    /// list, mapping or struct, in document order. The value and the error
-    /// are those of [`Self::typed`]: `Walk` wraps only serde-saphyr's own
-    /// deserializer, and a child with no tree node (the bytes of a `!!binary`
-    /// list) is read without `Walk`.
-    pub(crate) fn typed_noting_nulls<T: DeserializeOwned>(
-        &self,
-    ) -> Result<(T, Vec<nulls::NullAsEmpty>), YamlError> {
-        nulls::typed(self.source, &self.tree)
+        read::typed(self.source, &self.tree)
     }
 }
 
@@ -119,10 +116,8 @@ pub fn parse(input: &str) -> Result<Document<'_>, YamlError> {
 /// document of unknown depth on a thread with at least this much stack in a
 /// debug build.
 ///
-/// Measured: the tree read alone needs between 2.5 and 2.75 MiB at 121
-/// levels, a typed read that `serde` buffers for 115 levels between 2.5 and
-/// 3 MiB, and `parse_params` at 120 levels between 2 and 3 MiB. A release
-/// build needs less: 119 levels are read on wasm's 1 MiB stack.
+/// Measured: the reads of this crate's tests at [`MAX_DEPTH`] pass with 3 MiB
+/// in a debug build. A release build needs less.
 pub const DEEP_DOCUMENT_STACK: usize = 4 << 20;
 
 /// Runs `read` on a thread of [`DEEP_DOCUMENT_STACK`]. An overflow aborts
@@ -160,15 +155,11 @@ pub fn from_value<T: DeserializeOwned>(value: &Value) -> Result<T, YamlError> {
     read::from_value(value)
 }
 
-pub use nulls::{NullAsEmpty, Wants};
-
 mod build;
 mod error;
 pub(crate) mod fault;
-mod nulls;
 mod parser;
-mod read;
-pub(crate) mod strict;
+pub(crate) mod read;
 #[cfg(test)]
 mod tests;
 pub(crate) mod trail;

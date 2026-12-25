@@ -129,19 +129,105 @@ struct Table {
 }
 
 #[test]
-fn a_null_subtree_reads_as_an_empty_list_or_mapping() {
-    // As the read it replaced did: an overlay clears a table this way.
-    let tree = parse("rows: ~\nnames: ~\n").expect("parses").into_tree();
-    assert_eq!(from_value::<Table>(&tree).expect("reads"), Table::default());
-    assert_eq!(
-        from_value::<Table>(&Value::Null).expect("reads"),
-        Table::default()
-    );
-    // A tuple takes the same path, so an empty one is too short for it.
+fn a_null_is_no_list_mapping_or_struct_in_a_tree() {
+    for yaml in ["rows: ~\nnames: {}\n", "rows: []\nnames: ~\n", "~"] {
+        let tree = parse(yaml).expect("parses").into_tree();
+        let err = from_value::<Table>(&tree).expect_err("refused");
+        assert!(err.message.contains("there is no value"), "{err:?}");
+    }
     assert!(from_value::<(u8, u8)>(&Value::Null).is_err());
     assert!(from_value::<Pair>(&Value::Null).is_err());
-    // The non-null spellings still read through the same methods.
     let pair = parse("[1, 2]\n").expect("parses").into_tree();
     assert_eq!(from_value::<Pair>(&pair).expect("reads"), Pair(1, 2));
     assert_eq!(from_value::<(u8, u8)>(&pair).expect("reads"), (1, 2));
+}
+
+#[test]
+fn a_key_with_no_value_is_refused_with_what_to_write_instead() {
+    let list = "a list is needed here, but there is no value (an empty list is `[]`)";
+    let mapping = "a mapping is needed here, but there is no value (an empty mapping is `{}`)";
+    for null in ["", "~", "null", "Null", "NULL"] {
+        for (yaml, path, reason) in [
+            (format!("rows: {null}\n"), "rows", list),
+            (format!("names: {null}\n"), "names", mapping),
+        ] {
+            let err = from_str::<Table>(&yaml).expect_err("refused");
+            assert_eq!(err.kind, YamlErrorKind::Shape);
+            assert_eq!(err.path.as_deref(), Some(path), "{yaml:?}");
+            assert_eq!(err.line, 1, "{yaml:?}");
+            let at = format!("at line {}, column {}", err.line, err.column);
+            assert_eq!(err.message, *format!("{path}: {reason} {at}"), "{yaml:?}");
+            // The message names where it is, so nothing is added to it.
+            assert_eq!(err.located_message(), err.message.as_str());
+            // A tree has no line, and gives the same reason.
+            let tree = parse(&yaml).expect("parses").into_tree();
+            let err = from_value::<Table>(&tree).expect_err("refused");
+            assert_eq!((err.path.as_deref(), &*err.message), (Some(path), reason));
+        }
+    }
+    // At the root there is no path to name.
+    let root = from_str::<Table>("---\n~\n").expect_err("refused");
+    assert_eq!(root.message, *format!("{mapping} at line 2, column 1"));
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Holder {
+    Tables(#[expect(dead_code, reason = "read only to make serde check it")] Vec<Table>),
+}
+
+#[test]
+fn a_missing_value_is_named_below_a_list_and_a_variant_too() {
+    let err =
+        from_str::<Vec<Holder>>("- tables: [{ rows: [] }, { rows: }]\n").expect_err("refused");
+    assert_eq!(err.path.as_deref(), Some("[0].tables[1].rows"));
+    assert!(err.message.contains("is `[]`"), "{err:?}");
+}
+
+#[test]
+fn another_value_where_a_list_or_mapping_belongs_keeps_the_parsers_words() {
+    for (yaml, wants) in [("rows: 5\n", "sequence"), ("names: 5\n", "mapping")] {
+        let err = from_str::<Table>(yaml).expect_err("refused");
+        let words = format!("expected {wants} start");
+        assert!(err.message.contains(&words), "{err:?}");
+    }
+    let scalar = from_str::<(u8, bool)>("[1, ~]\n").expect_err("refused");
+    assert!(!scalar.message.contains("no value"), "{scalar:?}");
+}
+
+#[test]
+fn an_input_with_no_document_reads_as_an_empty_mapping_or_list() {
+    for input in ["", "\n", "# only a comment\n"] {
+        assert_eq!(from_str::<Table>(input).expect("reads"), Table::default());
+        assert!(from_str::<Vec<u8>>(input).expect("reads").is_empty());
+    }
+}
+
+#[test]
+fn a_missing_value_reached_through_an_alias_is_named_too() {
+    let err = from_str::<Table>("other: &n ~\nrows: *n\n").expect_err("refused");
+    assert_eq!(err.path.as_deref(), Some("rows"));
+    assert!(err.message.contains("is `[]`"), "{err:?}");
+    assert_eq!(err.line, 2, "{err:?}");
+}
+
+#[test]
+fn a_nan_the_tree_reads_as_a_string_is_no_number() {
+    for literal in ["+.nan", "-.nan", "-.NaN", "-.NAN"] {
+        let input = format!("- 1\n- {literal}\n");
+        let err = from_str::<Vec<f64>>(&input).expect_err("refused");
+        assert_eq!(err.kind, YamlErrorKind::NonFinite, "{literal}");
+        assert_eq!(err.path.as_deref(), Some("[1]"), "{literal}");
+        assert_eq!((err.line, err.column), (2, 3), "{literal}");
+        assert!(err.message.contains("not finite"), "{err:?}");
+        assert!(err.located_message().contains("line 2"), "{err:?}");
+    }
+}
+
+#[test]
+fn a_quoted_number_or_boolean_is_a_string() {
+    assert!(from_str::<u64>("\"10\"\n").is_err());
+    assert!(from_str::<f64>("'1.5'\n").is_err());
+    assert!(from_str::<bool>("\"true\"\n").is_err());
+    assert_eq!(from_str::<u64>("10\n").expect("reads"), 10);
 }

@@ -9,12 +9,11 @@
 //! comparing the two failures ([`Failure`]).
 
 use crate::error::Error;
+use crate::yaml::YamlError;
 use crate::yaml::fault::Fault;
-use crate::yaml::{Document, NullAsEmpty, YamlError};
-use serde::de::DeserializeOwned;
 
 pub use crate::error::document;
-pub use crate::yaml::strict::{Traced, trace};
+pub use crate::yaml::read::{Traced, trace};
 pub use crate::yaml::trail::Trail;
 
 /// What a typed read failed on, for comparing two failures without matching
@@ -38,14 +37,6 @@ impl Failure {
     pub fn unknown_field(&self) -> Option<&str> {
         self.0.unknown_field()
     }
-}
-
-/// [`Document::typed`], and each place where a null was read as an empty
-/// list, mapping or struct, in document order.
-pub fn typed_noting_nulls<T: DeserializeOwned>(
-    doc: &Document<'_>,
-) -> Result<(T, Vec<NullAsEmpty>), YamlError> {
-    doc.typed_noting_nulls()
 }
 
 /// The [`Error`] for a refusal of the YAML door, reading a `what` of `bytes`

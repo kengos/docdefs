@@ -18,7 +18,7 @@ fn json_type_names_every_value_kind() {
 }
 
 fn definitions(yaml: &str) -> Definitions {
-    parse_definitions(yaml).expect("definitions").0
+    parse_definitions(yaml).expect("definitions")
 }
 
 #[test]

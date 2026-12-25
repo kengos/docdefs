@@ -4,13 +4,21 @@
 //! `serde` reports a structural failure through one constructor per kind (an
 //! unknown field, a wrong type, …). [`TreeError`] is the error of the tree's
 //! `Deserializer`: it keeps that kind and its operands as a [`Fault`], and
-//! its message in `serde`'s own wording, so a caller can compare two failures
+//! its message in `serde`'s own wording (a null read as a list or a mapping
+//! aside), so a caller can compare two failures
 //! without matching their text. [`of_parser`] reads the same kinds off the
 //! parser's error, which keeps them as it rewords them, so a failure read from
 //! the source and one read from the tree compare equal when they are the same.
 
 use serde::de::{self, value::Error as SerdeError};
 use std::fmt;
+
+/// Why a null is refused where a list is read.
+pub(super) const NO_LIST: &str =
+    "a list is needed here, but there is no value (an empty list is `[]`)";
+/// Why a null is refused where a mapping is read.
+pub(super) const NO_MAPPING: &str =
+    "a mapping is needed here, but there is no value (an empty mapping is `{}`)";
 
 /// The kind of a typed-read failure, with what `serde` named in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +73,7 @@ impl Fault {
 )]
 pub(super) fn of_parser(err: &serde_saphyr::Error) -> Option<Fault> {
     use serde_saphyr::Error as E;
-    Some(match err.without_snippet() {
+    Some(match err.original_error() {
         E::Message { msg, .. } => Fault::Custom(msg.clone()),
         E::SerdeInvalidType {
             unexpected,
@@ -106,7 +114,7 @@ pub(super) fn of_parser(err: &serde_saphyr::Error) -> Option<Fault> {
 
 /// The error of the tree's `Deserializer` (`&Value` implements serde's
 /// `Deserializer`, so this is public; what it keeps is the crate's own).
-/// It displays as serde's own wording, which quotes the document unbounded
+/// It displays in serde's own wording, which quotes the document unbounded
 /// and unsanitized: [`super::from_value`] turns it into a [`super::YamlError`],
 /// which is safe to show.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +124,14 @@ pub struct TreeError {
 }
 
 impl TreeError {
+    /// `serde`'s refusal of a null, worded as `message` instead.
+    pub(super) fn at_null(message: &str, expected: &dyn de::Expected) -> Self {
+        TreeError {
+            message: message.to_owned(),
+            ..de::Error::invalid_type(de::Unexpected::Unit, expected)
+        }
+    }
+
     /// `fault`, worded the way `serde`'s own error words it.
     fn worded(fault: Fault, wording: SerdeError) -> Self {
         TreeError {

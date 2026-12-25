@@ -5,14 +5,18 @@
 //!
 //! - an alias replays at most [`MAX_ALIAS_EVENTS`] events in the whole
 //!   document, however large the document is;
-//! - only `true` and `false` are booleans (`yes`, `on` stay strings);
+//! - only `true` and `false` (also `True`, `TRUE`, …) are booleans: `yes` and
+//!   `on` stay strings;
 //! - `<<` is an ordinary key, not a merge;
 //! - a tag the parser does not know (a local `!name`) is refused;
-//! - a NaN or an infinity reaches the visitor, which refuses it with its path;
+//! - a NaN or an infinity reaches the tree's visitor, which refuses it with
+//!   its path. The typed read refuses one itself, because a few spellings
+//!   (`+.nan`) are a string in the tree and a NaN only for a number field;
 //! - a duplicate key reaches the visitor too, which refuses it with its path;
 //! - the parser's own budgets sit at or above what a document inside
 //!   [`MAX_INPUT_BYTES`] can hold, so they never refuse a document the door's
-//!   checks would read.
+//!   checks would read. One exception: in a typed read the parser counts a
+//!   newtype struct as a level of nesting.
 
 use super::{MAX_ALIAS_EVENTS, MAX_DEPTH, MAX_INPUT_BYTES};
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy, NonFiniteFloatPolicy, Options};
@@ -22,7 +26,11 @@ use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy, NonFiniteFloatPolicy, Opt
 const PARSER_DEPTH: usize = MAX_DEPTH + 8;
 
 /// The parser's configuration.
-fn options() -> Options {
+fn options(which: Read) -> Options {
+    let non_finite = match which {
+        Read::Tree => NonFiniteFloatPolicy::PassThrough,
+        Read::Typed => NonFiniteFloatPolicy::RejectAlways,
+    };
     serde_saphyr::options! {
         budget: serde_saphyr::budget! {
             max_depth: PARSER_DEPTH,
@@ -42,10 +50,16 @@ fn options() -> Options {
         strict_booleans: true,
         merge_keys: MergeKeyPolicy::AsOrdinary,
         reject_unsupported_tags: true,
-        non_finite_float_policy: NonFiniteFloatPolicy::PassThrough,
+        non_finite_float_policy: non_finite,
         duplicate_keys: DuplicateKeyPolicy::LastWins,
         with_snippet: false,
     }
+}
+
+/// Which read of the door is running.
+pub(super) enum Read {
+    Tree,
+    Typed,
 }
 
 /// Runs `f` against a deserializer over `input`.
@@ -56,21 +70,8 @@ fn options() -> Options {
 )]
 pub(super) fn read<'de, R>(
     input: &'de str,
+    which: Read,
     f: impl for<'e> FnOnce(serde_saphyr::Deserializer<'de, 'e>) -> Result<R, serde_saphyr::Error>,
 ) -> Result<R, serde_saphyr::Error> {
-    serde_saphyr::with_deserializer_from_str_with_options(input, options(), f)
-}
-
-/// Whether `input` holds a YAML document. This function reads `input` as a
-/// `bool` and returns false only when the read fails with `Eof`. The parser
-/// reads a stream with no document (empty, blank or comment-only input, a
-/// byte order mark alone, a lone `...`) as a null it synthesizes, and reports
-/// a failed read of that null as `Eof`; reading an explicit `---`, `~` or
-/// `null` as a `bool` fails with another error. serde-saphyr 2.1 reads the
-/// synthesized null, and no other null, as an empty list or mapping. The
-/// test `the_parser_says_whether_a_stream_holds_a_document` fails if the
-/// parser stops reporting a failed read of the synthesized null as `Eof`.
-pub(super) fn has_document(input: &str) -> bool {
-    let read = read(input, |de| <bool as serde::Deserialize>::deserialize(de));
-    !matches!(&read, Err(err) if matches!(err.without_snippet(), serde_saphyr::Error::Eof { .. }))
+    serde_saphyr::with_deserializer_from_str_with_options(input, options(which), f)
 }

@@ -44,7 +44,7 @@ fn every_definitions_seed_parses_or_is_refused() {
         .iter()
         .filter_map(|text| parse_definitions(text).ok())
         .collect();
-    for (defs, _nulls) in &read {
+    for defs in &read {
         check_definitions(defs, &mut |_| ());
         check_params(defs, &serde_json::json!({}), &mut |_| ());
     }

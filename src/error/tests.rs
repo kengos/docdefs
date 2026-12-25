@@ -20,7 +20,7 @@ struct Item {
 
 /// The two passes over a document with no bound of its own.
 fn parse_checked<T: serde::de::DeserializeOwned>(input: &str) -> Result<T, Error> {
-    let (value, _) = typed(&document(input, "doc")?, "doc")?;
+    let value = typed(&document(input, "doc")?, "doc")?;
     Ok(value)
 }
 
