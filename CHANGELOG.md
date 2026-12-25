@@ -7,6 +7,8 @@
   values and 16 MiB of copied text under its anchors (`&name`). A document over
   one is a parse error that names it.
 - Checking a large document is faster.
+- The JSON Schema of the `schema` feature no longer allows `null` for `enum` and
+  `items`, which `parse_definitions` refuses.
 
 ## 0.1.0
 

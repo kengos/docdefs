@@ -43,6 +43,7 @@ pub struct Schema {
         deserialize_with = "written",
         skip_serializing_if = "Option::is_none"
     )]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<EnumEntry>"))]
     pub enum_values: Option<Vec<EnumEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u64>,
@@ -70,6 +71,7 @@ pub struct Schema {
         deserialize_with = "written",
         skip_serializing_if = "Option::is_none"
     )]
+    #[cfg_attr(feature = "schema", schemars(with = "Schema"))]
     pub items: Option<Box<Schema>>,
     /// The field's own currency code override (`currency` format).
     #[serde(default, skip_serializing_if = "Option::is_none")]
