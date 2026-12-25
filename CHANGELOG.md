@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - What a document holds in all has limits: 4,000,000 keys, values, lists and
   mappings and 16 MiB of text, both with its aliases expanded, and 200,000
