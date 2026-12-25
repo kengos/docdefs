@@ -1,12 +1,14 @@
-//! The path a walk over the pass-1 tree is at, kept as segments borrowed from
-//! the tree and spelled out only when a walk reports it.
+//! The path a walk over a tree (a document's, a schema's, params') is at, kept
+//! as segments borrowed from the tree and spelled out only when a walk reports
+//! it.
 //!
 //! A walk that formatted the path at every node copied the whole prefix into
 //! each child's string, so a long key above a long sequence cost their
 //! product: an 8 MiB explicit key over a few million elements fits the input
 //! cap and copied terabytes. Pushing a borrowed segment costs the same for
 //! any key, and the string is built once, on the error path, in the spelling
-//! the walks always reported (`a.b[3].c`).
+//! the walks always reported (`a.b[3].c`). The two spellings differ only in a
+//! path whose first key is empty ([`Trail::spell_every_key`]).
 
 /// One step from a node to its child: a mapping key, or a sequence index.
 #[derive(Clone, Copy)]
@@ -48,20 +50,33 @@ impl<'a> Trail<'a> {
     /// unless nothing is spelled yet, so a root key and an empty key read as
     /// they always have.
     pub fn spell_to(&self, depth: usize) -> String {
-        let mut out = String::new();
-        for segment in &self.segments[..depth] {
-            match segment {
-                Segment::Key(key) => {
-                    if !out.is_empty() {
-                        out.push('.');
-                    }
-                    out.push_str(key);
-                }
-                Segment::Index(i) => out.push_str(&format!("[{i}]")),
-            }
-        }
-        out
+        spell(&self.segments[..depth], |_, spelled| !spelled.is_empty())
     }
+
+    /// The whole path, with a `.` before every key but the first segment's:
+    /// `.a` is the key `a` inside an empty key. This is how a
+    /// [`Finding`](crate::Finding) spells its key.
+    pub(crate) fn spell_every_key(&self) -> String {
+        spell(&self.segments, |position, _| position > 0)
+    }
+}
+
+/// Spells `segments`. `dotted` says whether a key takes a `.` before it, from
+/// its position and what is spelled so far.
+fn spell(segments: &[Segment<'_>], dotted: impl Fn(usize, &str) -> bool) -> String {
+    let mut out = String::new();
+    for (position, segment) in segments.iter().enumerate() {
+        match segment {
+            Segment::Key(key) => {
+                if dotted(position, &out) {
+                    out.push('.');
+                }
+                out.push_str(key);
+            }
+            Segment::Index(i) => out.push_str(&format!("[{i}]")),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

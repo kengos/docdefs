@@ -1,5 +1,6 @@
 //! The path spelling: the one every pass-1 walk reported before it kept a
-//! trail, for a root key, an empty key, a root index and an ancestor's mark.
+//! trail, for a root key, an empty key, a root index and an ancestor's mark; and
+//! the spelling of a finding's key.
 
 use super::Trail;
 
@@ -26,4 +27,17 @@ fn a_root_key_is_spelled_without_a_leading_dot() {
     trail.push_key("");
     trail.push_key("x");
     assert_eq!(trail.spell(), "x");
+}
+
+#[test]
+fn a_finding_s_spelling_puts_a_dot_before_every_key_but_the_first() {
+    let mut trail = Trail::default();
+    assert_eq!(trail.spell_every_key(), "");
+    trail.push_key("");
+    assert_eq!(trail.spell_every_key(), "");
+    trail.push_key("a");
+    trail.push_index(3);
+    trail.push_key("");
+    trail.push_key("b");
+    assert_eq!(trail.spell_every_key(), ".a[3]..b");
 }

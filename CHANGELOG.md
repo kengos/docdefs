@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Checking a large document is faster.
+
 ## 0.1.0
 
 The first version, moved out of `shojiku-core`:
