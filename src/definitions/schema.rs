@@ -37,7 +37,12 @@ pub struct Schema {
     /// Declared value set (JSON Schema `enum`), capped at
     /// [`MAX_ENUM_VALUES`]. Each entry is a bare value or a
     /// [`LabeledEnumValue`] carrying that value's display label.
-    #[serde(rename = "enum", default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "enum",
+        default,
+        deserialize_with = "written",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub enum_values: Option<Vec<EnumEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u64>,
@@ -60,7 +65,11 @@ pub struct Schema {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, Schema>,
     /// The element schema (arrays only).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "written",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub items: Option<Box<Schema>>,
     /// The field's own currency code override (`currency` format).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +93,17 @@ pub struct Schema {
     pub display_formats: Vec<FormatVariant>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recommended_style: Option<serde_json::Value>,
+}
+
+/// Reads a key that is written, so that one with no value is refused as it is
+/// at the other lists and mappings. An `Option` alone would take it as a key
+/// that is not there, and the check it declares would be silently off.
+fn written<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 /// One declared `enum` member: the bare value, or the value paired with

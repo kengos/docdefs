@@ -21,7 +21,9 @@ pub enum Value {
     UInt(u64),
     /// Any other number: one written with a fraction or an exponent (`1.0`
     /// is one), and an integer outside the two ranges above, rounded to an
-    /// `f64`. [`super::parse`] refuses one too large for an `f64`.
+    /// `f64`. [`super::parse`] refuses one too large for an `f64`, and reads
+    /// one past 128 bits as a string when it is not in plain decimal digits
+    /// (`0x…`, `1_0…`).
     Float(f64),
     /// A string, quoted or plain.
     String(String),

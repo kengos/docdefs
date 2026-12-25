@@ -8,11 +8,6 @@ mod size;
 
 use super::*;
 
-/// The definitions alone; the nulls read as empty have a test of their own.
-fn parse_definitions(input: &str) -> Result<Definitions, Error> {
-    super::parse_definitions(input).map(|(defs, _nulls)| defs)
-}
-
 const SAMPLE: &str = r#"
 version: 0.2.0
 type: object
@@ -235,24 +230,77 @@ fn placeholder_parses_and_round_trips() {
 }
 
 #[test]
-fn a_key_with_no_value_is_read_as_empty_and_returned() {
+fn a_key_with_no_value_where_a_mapping_belongs_is_refused() {
     let input = "type: object\nproperties:\n  a:\n    type: object\n    properties:\n";
-    let (defs, nulls) = super::parse_definitions(input).expect("parse");
-    assert!(defs.properties["a"].properties.is_empty());
-    let expected = NullAsEmpty {
-        path: "properties.a.properties".to_owned(),
-        wants: crate::Wants::Mapping,
+    let err = parse_definitions(input).expect_err("refused");
+    let Error::Located {
+        path,
+        line,
+        message,
+        ..
+    } = &err
+    else {
+        panic!("{err:?}")
     };
-    assert_eq!(nulls, vec![expected]);
+    assert_eq!(path, "properties.a.properties");
+    assert_eq!(*line, 5);
+    assert!(message.contains("is `{}`"), "message: {message}");
+}
+
+#[test]
+fn an_enum_or_items_with_no_value_is_refused_too() {
+    for (key, what) in [("enum", "a list"), ("items", "a mapping")] {
+        let input = format!("type: object\nproperties:\n  a:\n    type: array\n    {key}:\n");
+        let err = parse_definitions(&input).expect_err("refused");
+        let Error::Located { path, message, .. } = &err else { panic!("{err:?}") };
+        assert_eq!(*path, *format!("properties.a.{key}"));
+        assert!(message.contains(&format!("{what} is needed")), "{message}");
+    }
+}
+
+#[test]
+fn a_quoted_number_is_no_number_and_a_signed_nan_no_bound() {
+    let with = |line: &str| {
+        let input = format!("type: object\nproperties:\n  a:\n    type: string\n    {line}\n");
+        parse_definitions(&input).expect_err("refused")
+    };
+    let quoted = with("maxLength: \"10\"");
+    let Error::Located { path, .. } = &quoted else { panic!("{quoted:?}") };
+    assert_eq!(*path, "properties.a.maxLength");
+    let nan = with("minimum: +.nan");
+    assert!(matches!(nan, Error::NonFinite("definitions")), "{nan:?}");
+}
+
+#[test]
+fn an_example_past_64_bits_is_refused_where_it_stands() {
+    let input =
+        "type: object\nproperties:\n  a:\n    type: string\n    example: 123456789012345678901\n";
+    let err = parse_definitions(input).expect_err("refused");
+    let Error::Located {
+        path,
+        line,
+        message,
+        ..
+    } = &err
+    else {
+        panic!("{err:?}")
+    };
+    assert_eq!(
+        (path.as_str(), *line),
+        ("properties.a.example", 5),
+        "{message}"
+    );
+    assert!(message.contains("out of range"), "{message}");
+    let quoted = input.replace("123456789012345678901", "\"123456789012345678901\"");
+    parse_definitions(&quoted).expect("a quoted one reads");
 }
 
 #[test]
 fn a_document_already_read_gives_the_same_definitions() {
     let doc = crate::yaml::parse(SAMPLE).expect("well-formed");
-    let (defs, nulls) = read_definitions(&doc).expect("reads");
+    let defs = read_definitions(&doc).expect("reads");
     assert_eq!(
         crate::yaml::to_string(&defs).expect("serialize"),
         crate::yaml::to_string(&parse_definitions(SAMPLE).expect("parse")).expect("serialize")
     );
-    assert!(nulls.is_empty());
 }

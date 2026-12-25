@@ -9,7 +9,7 @@
 //! check on the tree between the two, as `definitions` does for its schema.
 
 use crate::echo::Echo;
-use crate::yaml::{self, Document, MAX_INPUT_BYTES, NullAsEmpty, YamlError, YamlErrorKind};
+use crate::yaml::{self, Document, MAX_INPUT_BYTES, YamlError, YamlErrorKind};
 use serde::de::DeserializeOwned;
 
 /// Why a document could not be read.
@@ -93,10 +93,6 @@ impl Error {
     }
 }
 
-/// A typed value, and each null node that the typed read accepted as an
-/// empty list or mapping (see [`crate::yaml`]'s `typed_noting_nulls`).
-pub(crate) type Noted<T> = (T, Vec<NullAsEmpty>);
-
 /// Reads `input` through the YAML door, as the `what` door's error.
 pub fn document<'a>(input: &'a str, what: &'static str) -> Result<Document<'a>, Error> {
     yaml::parse(input).map_err(|err| Error::from_yaml(what, input.len(), err))
@@ -108,10 +104,9 @@ pub fn document<'a>(input: &'a str, what: &'static str) -> Result<Document<'a>, 
 pub(crate) fn typed<T: DeserializeOwned>(
     doc: &Document<'_>,
     what: &'static str,
-) -> Result<Noted<T>, Error> {
+) -> Result<T, Error> {
     // A typed read is never refused for size, so no byte count is read.
-    doc.typed_noting_nulls()
-        .map_err(|err| Error::from_yaml(what, 0, err))
+    doc.typed().map_err(|err| Error::from_yaml(what, 0, err))
 }
 
 #[cfg(test)]

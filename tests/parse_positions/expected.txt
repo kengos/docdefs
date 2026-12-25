@@ -3,7 +3,7 @@ located definitions
 path: properties.name.type
 line: 4
 column: 11
-message: properties.name.type: unknown variant `strin`, expected one of string, number, integer, boolean, object, array at line 4, column 11
+message: properties.name.type: unknown variant `strin`, expected one of `string`, `number`, `integer`, `boolean`, `object`, `array` at line 4, column 11
 
 ## definitions-duplicate-key.yml
 located definitions
@@ -12,8 +12,26 @@ line: 5
 column: 5
 message: the key `type` appears twice in one mapping
 
+## definitions-empty-value-enum.yml
+located definitions
+path: properties.name.enum
+line: 5
+column: 9
+message: properties.name.enum: a list is needed here, but there is no value (an empty list is `[]`) at line 5, column 9
+
 ## definitions-empty-value-properties.yml
-ok
+located definitions
+path: properties
+line: 2
+column: 11
+message: properties: a mapping is needed here, but there is no value (an empty mapping is `{}`) at line 2, column 11
+
+## definitions-empty-value-property.yml
+located definitions
+path: properties.name
+line: 3
+column: 7
+message: properties.name: a mapping is needed here, but there is no value (an empty mapping is `{}`) at line 3, column 7
 
 ## definitions-local-tag.yml
 located definitions
@@ -30,7 +48,18 @@ column: 3
 message: mapping key `1` is not a string; every key must be one (quote it if it is a name)
 
 ## definitions-null-properties.yml
-ok
+located definitions
+path: properties
+line: 2
+column: 13
+message: properties: a mapping is needed here, but there is no value (an empty mapping is `{}`) at line 2, column 13
+
+## definitions-quoted-number.yml
+located definitions
+path: properties.name.maxLength
+line: 5
+column: 16
+message: properties.name.maxLength: invalid u64 at line 5, column 16
 
 ## definitions-root-not-object.yml
 located definitions
@@ -38,6 +67,9 @@ path: type
 line: 0
 column: 0
 message: the definitions root must be `type: object` with `properties`
+
+## definitions-signed-nan-bound.yml
+non-finite definitions
 
 ## definitions-syntax-bad-indent.yml
 parse
@@ -48,7 +80,7 @@ located definitions
 path: properties.name.lable
 line: 5
 column: 5
-message: properties.name.lable: unknown field `lable`, expected one of type, format, title, description, example, enum, minLength, maxLength, minimum, maximum, minItems, maxItems, required, properties, items, …
+message: properties.name.lable: unknown field `lable`, expected one of `type`, `format`, `title`, `description`, `example`, `enum`, `minLength`, `maxLength`, `minimum`, `maximum`, `minItems`, `maxItems`, `requ…
 
 ## params-duplicate-key.yml
 located params

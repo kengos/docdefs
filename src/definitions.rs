@@ -12,7 +12,7 @@
 //! presentation variants.
 
 use crate::error::{self, Error};
-use crate::yaml::{Document, NullAsEmpty};
+use crate::yaml::Document;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -55,19 +55,15 @@ pub struct Definitions {
 /// Parses definitions from YAML (or JSON, which is a YAML subset): refuses
 /// non-finite numbers, locates structural errors to their field path, and
 /// enforces the schema caps.
-///
-/// Also returns the path of each key with no value, `~` or `null` where a
-/// list or a mapping belongs. It is read as an empty one; a caller that wants
-/// to warn about it, or to refuse it, has what it needs.
-pub fn parse_definitions(input: &str) -> Result<(Definitions, Vec<NullAsEmpty>), Error> {
+pub fn parse_definitions(input: &str) -> Result<Definitions, Error> {
     read_definitions(&error::document(input, "definitions")?)
 }
 
 /// [`parse_definitions`] over a document that [`crate::yaml::parse`] has
 /// already read, for a caller that also looks at its tree.
-pub fn read_definitions(doc: &Document<'_>) -> Result<(Definitions, Vec<NullAsEmpty>), Error> {
+pub fn read_definitions(doc: &Document<'_>) -> Result<Definitions, Error> {
     shape::check_depth(doc.tree())?;
-    let (defs, nulls) = error::typed(doc, "definitions")?;
+    let defs: Definitions = error::typed(doc, "definitions")?;
     shape::check_shape(&defs)?;
-    Ok((defs, nulls))
+    Ok(defs)
 }

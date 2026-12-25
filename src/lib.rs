@@ -15,7 +15,7 @@
 //! ```
 //! use docdefs::{Finding, check_params, parse_definitions, parse_params};
 //!
-//! let (defs, _nulls) = parse_definitions(
+//! let defs = parse_definitions(
 //!     "type: object\nrequired: [code]\nproperties:\n  code: { type: string }\n",
 //! )?;
 //! let params = parse_params(r#"{ "cod": "A-1" }"#)?;
@@ -54,7 +54,6 @@ pub use definitions::{
 pub use echo::{Echo, MAX_ECHO, MAX_INLINE_ECHO, MAX_MESSAGE, sanitize, sanitize_marked};
 pub use error::Error;
 pub use params::{is_blank, parse_params, resolve_path};
-pub use yaml::{NullAsEmpty, Wants};
 
 /// The README's example, compiled and run with the doctests.
 #[cfg(doctest)]

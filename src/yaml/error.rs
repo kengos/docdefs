@@ -1,9 +1,12 @@
 //! What the YAML door reports when it refuses a document, or cannot write
 //! a value out.
 
-use super::fault::Fault;
+use super::fault::{Fault, NO_LIST, NO_MAPPING};
 use crate::echo::Echo;
 use thiserror::Error;
+
+/// The rule a refused NaN or infinity broke.
+pub(super) const NON_FINITE: &str = "NaN and infinity are not allowed";
 
 /// Why the door refused a document, or could not write a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,7 +113,7 @@ impl YamlError {
         reason = "the door itself: the parser's error is classified here"
     )]
     pub(super) fn from_parser(err: &serde_saphyr::Error, path: impl FnOnce() -> String) -> Self {
-        let error = match err.without_snippet() {
+        let error = match err.original_error() {
             serde_saphyr::Error::UnsupportedTag { .. } => YamlError::new(
                 YamlErrorKind::Tag,
                 "local YAML tags (`!name`) are not supported",
@@ -125,15 +128,42 @@ impl YamlError {
     /// failure's path from `serde_path_to_error` (`None` when the read failed
     /// after the value was complete, e.g. on trailing content). The message
     /// starts with the path below the root, the way `YamlError`'s one-line
-    /// display shows a path.
+    /// display shows a path. `at_null` says that the node there is a null: a
+    /// list or a mapping refused at one gets a message with what to write.
     #[expect(
         clippy::disallowed_types,
         reason = "the door itself: the parser's error is read for its message, kind and location"
     )]
-    pub(super) fn of_typed_read(err: &serde_saphyr::Error, path: Option<String>) -> Self {
-        let message = match path.as_deref() {
-            Some(at) if at != "." => format!("{at}: {err}"),
+    pub(super) fn of_typed_read(
+        err: &serde_saphyr::Error,
+        path: Option<String>,
+        at_null: bool,
+    ) -> Self {
+        use serde_saphyr::Error as E;
+        let without_value = |reason: &str| {
+            let at = err.location().map_or_else(String::new, |at| {
+                format!(" at line {}, column {}", at.line(), at.column())
+            });
+            format!("{reason}{at}")
+        };
+        let reason = match err.original_error() {
+            E::NonFiniteFloat { value, .. } => {
+                let message = format!("the number `{value}` is not finite; {NON_FINITE}");
+                return YamlError::new(YamlErrorKind::NonFinite, message)
+                    .located(err)
+                    .at_path_if(path);
+            }
+            E::Unexpected { expected, .. } if at_null && *expected == "sequence start" => {
+                without_value(NO_LIST)
+            }
+            E::Unexpected { expected, .. } if at_null && *expected == "mapping start" => {
+                without_value(NO_MAPPING)
+            }
             _ => err.to_string(),
+        };
+        let message = match path.as_deref() {
+            Some(at) if at != "." => format!("{at}: {reason}"),
+            _ => reason,
         };
         YamlError::new(YamlErrorKind::Shape, message)
             .with_fault(super::fault::of_parser(err))

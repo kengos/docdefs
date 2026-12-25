@@ -149,6 +149,14 @@ fn an_integer_past_64_bits_is_read_as_a_float_and_past_f64_is_refused() {
         // As a key it is a number all the same.
         refused(&format!("{literal}: x\n"), YamlErrorKind::NonStringKey);
     }
+    // Another base is rounded as well, and is text once it is past 128 bits.
+    let read = |literal: &str| parse(literal).expect("parses").into_tree();
+    assert_eq!(
+        read("0x1FFFFFFFFFFFFFFFFF"),
+        Value::Float(36_893_488_147_419_103_232.0 * 16.0)
+    );
+    let wide = format!("0x1{}", "0".repeat(32));
+    assert_eq!(read(&wide), Value::String(wide.clone()));
     // Past what an `f64` holds, the number is infinite, which is refused.
     let digits = format!("1{}", "0".repeat(400));
     let err = refused(&format!("a: {digits}\n"), YamlErrorKind::NonFinite);
@@ -164,6 +172,14 @@ fn a_plain_number_is_a_number_however_it_is_written() {
     assert_eq!(tree.get("b"), Some(&Value::Int(1000)));
     assert_eq!(tree.get("c"), Some(&Value::String("yes".to_owned())));
     assert_eq!(tree.get("d"), Some(&Value::String("on".to_owned())));
+    for (spelling, read) in [("True", true), ("FALSE", false)] {
+        let tree = parse(spelling).expect("parses").into_tree();
+        assert_eq!(tree, Value::Bool(read));
+    }
+    for text in ["tRuE", "NuLl", "+.nan"] {
+        let tree = parse(text).expect("parses").into_tree();
+        assert_eq!(tree, Value::String(text.to_owned()));
+    }
     assert_eq!(tree.get("<<"), Some(&Value::String("x".to_owned())));
     // Quoted, each is the string it spells.
     let tree = parse("a: '0123'\nb: '1_000'\n")

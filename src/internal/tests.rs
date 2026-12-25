@@ -2,13 +2,14 @@
 //! exactly when they are the same, and each function is the crate's own read.
 
 use super::*;
-use crate::yaml::{Value, Wants, parse};
+use crate::yaml::{Value, parse};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Doc {
     #[serde(default)]
+    #[expect(dead_code, reason = "read only to make serde check it")]
     items: Vec<u8>,
 }
 
@@ -43,18 +44,6 @@ fn only_an_unknown_key_names_a_field() {
 fn a_refusal_of_the_door_holds_no_failure() {
     let refused = parse("a: 1\na: 2\n").expect_err("a duplicate key");
     assert_eq!(Failure::of(&refused), None);
-}
-
-#[test]
-fn a_null_read_as_empty_is_returned_with_the_value() {
-    let doc = document("items:\n", "doc").expect("well-formed");
-    let (value, nulls) = typed_noting_nulls::<Doc>(&doc).expect("reads");
-    assert!(value.items.is_empty());
-    let expected = NullAsEmpty {
-        path: "items".to_owned(),
-        wants: Wants::Sequence,
-    };
-    assert_eq!(nulls, vec![expected]);
 }
 
 #[test]

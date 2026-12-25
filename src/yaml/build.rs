@@ -9,7 +9,7 @@
 //! gathered as the error unwinds through each enclosing collection, so it
 //! costs nothing unless something is refused.
 
-use super::error::{YamlError, YamlErrorKind};
+use super::error::{NON_FINITE, YamlError, YamlErrorKind};
 use super::parser;
 use super::trail::Trail;
 use super::value::Value;
@@ -49,7 +49,7 @@ pub(super) fn tree(input: &str) -> Result<Value, YamlError> {
         state: &state,
         depth: 0,
     };
-    parser::read(input, |de| node.deserialize(de)).map_err(|err| {
+    parser::read(input, parser::Read::Tree, |de| node.deserialize(de)).map_err(|err| {
         let stop = state.into_inner();
         match stop.refusal {
             Some((kind, message)) => YamlError::new(kind, message)
@@ -145,11 +145,22 @@ impl<'de> Visitor<'de> for Node<'_> {
         Ok(i64::try_from(n).map_or(Value::UInt(n), Value::Int))
     }
 
+    // The parser hands over an integer of 65 to 128 bits as itself, and a wider
+    // decimal one as a float: both are floats in the tree. (A wider one in
+    // another form, `0x…` or `1_0…`, is a string.)
+    fn visit_i128<E: de::Error>(self, n: i128) -> Result<Value, E> {
+        Ok(Value::Float(n as f64))
+    }
+
+    fn visit_u128<E: de::Error>(self, n: u128) -> Result<Value, E> {
+        Ok(Value::Float(n as f64))
+    }
+
     fn visit_f64<E: de::Error>(self, f: f64) -> Result<Value, E> {
         if f.is_finite() {
             return Ok(Value::Float(f));
         }
-        let message = format!("the number `{f}` is not finite; NaN and infinity are not allowed");
+        let message = format!("the number `{f}` is not finite; {NON_FINITE}");
         Err(refuse(self.state, YamlErrorKind::NonFinite, message))
     }
 

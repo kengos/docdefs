@@ -65,6 +65,14 @@ impl<'de> Visitor<'de> for Key<'_> {
         Err(self.refuse(format!("`{n}`")))
     }
 
+    fn visit_i128<E: de::Error>(self, n: i128) -> Result<String, E> {
+        Err(self.refuse(format!("`{n}`")))
+    }
+
+    fn visit_u128<E: de::Error>(self, n: u128) -> Result<String, E> {
+        Err(self.refuse(format!("`{n}`")))
+    }
+
     fn visit_f64<E: de::Error>(self, f: f64) -> Result<String, E> {
         Err(self.refuse(format!("`{f}`")))
     }
