@@ -1,6 +1,6 @@
-//! What a document may hold in all: the content under its anchors, and its
-//! text. Each limit is read exactly at its value and refused one past it, in
-//! words that name it.
+//! What a document may hold in all: the content under its anchors, its text,
+//! and its nodes. Each limit is read exactly at its value and refused one past
+//! it, in words that name it.
 
 use super::refused;
 use crate::yaml::{MAX_INPUT_BYTES, YamlError, YamlErrorKind, parse};
@@ -30,7 +30,7 @@ fn anchored_lists(events: usize) -> String {
 }
 
 const ANCHORED_EVENTS: &str = "the anchors (&name) of the document hold more than 200000 values \
-                               in all; remove the anchors that no alias uses";
+                               in all; anchor less content, or remove the anchors that no alias uses";
 
 #[test]
 fn the_content_under_every_anchor_is_bounded_by_one_total() {
@@ -66,6 +66,17 @@ fn the_text_of_a_document_is_bounded_with_its_aliases_expanded() {
 }
 
 #[test]
+fn a_standard_tag_counts_for_its_expanded_name() {
+    let tag = "tag:yaml.org,2002:str".len();
+    let text = |bytes: usize| format!("!!str {}", "x".repeat(bytes));
+    parse(&text(MAX_INPUT_BYTES - tag)).expect("the limit itself is read");
+    refused_for(
+        &text(MAX_INPUT_BYTES - tag + 1),
+        "the text of the document, aliases expanded, is over 16777216 bytes in all",
+    );
+}
+
+#[test]
 fn the_text_under_the_anchors_is_bounded_once_for_each_anchor() {
     // An escape makes the parser build the text anew, and only such text
     // counts. It is under two anchors here, so it counts twice.
@@ -74,6 +85,29 @@ fn the_text_under_the_anchors_is_bounded_once_for_each_anchor() {
     refused_for(
         &format!("&a [&b {half}, \"\\t\"]"),
         "the text under the anchors (&name) of the document is over 16777216 bytes in all",
+    );
+}
+
+/// A document of `nodes` nodes. A key and an alias count for one here, like a
+/// value and the list and the mapping around them.
+fn holding(nodes: usize) -> String {
+    format!("k: [&a 1, *a{}]", ",1".repeat(nodes - 5))
+}
+
+// The two sides of this limit are tests of their own, which run side by side:
+// each reads a document of its size.
+
+#[test]
+fn a_document_of_as_many_nodes_as_the_limit_is_read() {
+    parse(&holding(4_000_000)).expect("the limit itself is read");
+}
+
+#[test]
+fn a_document_of_one_node_past_the_limit_is_refused() {
+    refused_for(
+        &holding(4_000_001),
+        "the document holds more than 4000000 keys, values, lists and mappings in all, aliases \
+         expanded",
     );
 }
 

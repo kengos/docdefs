@@ -26,12 +26,15 @@
 //!   in all, counted by the parser, reported as [`YamlErrorKind::Syntax`];
 //! - a document that holds too much in all, counted by the parser and reported
 //!   the same way:
+//!   - more than 4,000,000 keys, values, lists and mappings, with its aliases
+//!     expanded;
 //!   - more than 200,000 values under its anchors, used or not (a key, and the
 //!     start and the end of a list or a mapping, are one each);
-//!   - more than 16 MiB of text (keys, values and expanded standard tags),
-//!     with its aliases expanded;
+//!   - more than 16 MiB of text: keys and values with its aliases expanded,
+//!     and expanded standard tags, once where they are written;
 //!   - more than 16 MiB of text copied for its anchors: expanded standard
-//!     tags, and what the parser built anew (an escape, a folded line).
+//!     tags, and what the parser built anew (an escape, a folded line, a
+//!     block scalar).
 //!
 //!   What is under two anchors counts twice for them.
 //!

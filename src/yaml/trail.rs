@@ -2,13 +2,10 @@
 //! as segments borrowed from the tree and spelled out only when a walk reports
 //! it.
 //!
-//! A walk that formatted the path at every node copied the whole prefix into
-//! each child's string, so a long key above a long sequence cost their
-//! product: an 8 MiB explicit key over a few million elements fits the input
-//! cap and copied terabytes. Pushing a borrowed segment costs the same for
-//! any key, and the string is built once, on the error path, in the spelling
-//! the walks always reported (`a.b[3].c`). The two spellings differ only in a
-//! path whose first key is empty ([`Trail::spell_every_key`]).
+//! Pushing a borrowed segment costs the same for a key of any length, and the
+//! string is built once, on the error path, in the spelling the walks always
+//! reported (`a.b[3].c`). The two spellings differ only in a path whose first
+//! key is empty ([`Trail::spell_every_key`]).
 
 /// One step from a node to its child: a mapping key, or a sequence index.
 #[derive(Clone, Copy)]

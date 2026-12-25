@@ -294,3 +294,20 @@ fn a_refused_schema_is_named_by_its_whole_path() {
         "required"
     );
 }
+
+#[test]
+fn a_too_deep_schema_is_named_by_its_own_path_after_other_nodes() {
+    let whole = chained(MAX_SCHEMA_DEPTH, "properties");
+    let (_, deep) = whole
+        .trim_end()
+        .split_once("  a: ")
+        .expect("the chain's node");
+    let yaml = format!(
+        "type: object\nproperties:\n  a: {{ type: object, properties: {{ x: {{ type: string }} }} }}\n  b: {{ type: array, items: {{ type: string }}, properties: {{ c: {deep} }} }}\n"
+    );
+    let path = depth_refusal(&yaml);
+    assert!(
+        path.starts_with("properties.b.properties.c.properties."),
+        "{path}"
+    );
+}

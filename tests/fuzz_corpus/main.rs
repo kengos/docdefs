@@ -35,7 +35,7 @@ fn every_params_seed_parses_or_is_refused() {
     for value in &read {
         let _ = resolve_path(value, "a.b.c");
     }
-    assert!(read.len() >= 4, "{} params seeds parse", read.len());
+    assert!(read.len() >= 5, "{} params seeds parse", read.len());
 }
 
 #[test]

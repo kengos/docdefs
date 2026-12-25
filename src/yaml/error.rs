@@ -17,8 +17,9 @@ pub enum YamlErrorKind {
     /// Refused by the parser itself: not well-formed YAML, a value its
     /// standard tag cannot be read as (`!!int abc`), or a document over a
     /// limit on what it holds in all: [`super::MAX_ALIAS_EVENTS`] events
-    /// replayed by aliases, 200,000 values under anchors, 16 MiB of text with
-    /// the aliases expanded, and 16 MiB of text copied for the anchors.
+    /// replayed by aliases, 200,000 values under anchors, 16 MiB of text and
+    /// 4,000,000 keys, values, lists and mappings with the aliases expanded,
+    /// and 16 MiB of text copied for the anchors.
     Syntax,
     /// Nested deeper than [`super::MAX_DEPTH`].
     TooDeep,

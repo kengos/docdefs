@@ -14,8 +14,9 @@
 //!   (`+.nan`) are a string in the tree and a NaN only for a number field;
 //! - a duplicate key reaches the visitor too, which refuses it with its path;
 //! - what the document holds in all is bounded: the content under its anchors
-//!   ([`MAX_ANCHORED_EVENTS`], [`MAX_ANCHORED_TEXT_BYTES`]) and its text
-//!   ([`MAX_TEXT_BYTES`]). [`limit_reason`] words the refusal;
+//!   ([`MAX_ANCHORED_EVENTS`], [`MAX_ANCHORED_TEXT_BYTES`]), its text
+//!   ([`MAX_TEXT_BYTES`]) and its nodes ([`MAX_NODES`]). [`limit_reason`]
+//!   words the refusal;
 //! - the parser's other budgets sit at or above what a document inside
 //!   [`MAX_INPUT_BYTES`] can hold, so they never refuse a document the door's
 //!   checks would read. One exception: in a typed read the parser counts a
@@ -32,17 +33,22 @@ const PARSER_DEPTH: usize = MAX_DEPTH + 8;
 /// How many events the parser may copy to keep the content of anchors: a
 /// value, a key, and the start and the end of a list or a mapping are one
 /// each, for every anchor they are under. Twice [`MAX_ALIAS_EVENTS`]: a
-/// document that uses every anchor it has meets that limit first.
+/// document that uses every anchor it has and is over this is over that limit
+/// too, so only one with unused anchors is refused for this alone.
 const MAX_ANCHORED_EVENTS: usize = 200_000;
 
-/// How many bytes of keys, values and expanded standard tags a document may
-/// hold, with its aliases expanded.
+/// How many bytes of text a document may hold: keys and values with its
+/// aliases expanded, and expanded standard tags once where they are written.
 const MAX_TEXT_BYTES: usize = MAX_INPUT_BYTES;
 
 /// How many bytes of text the parser may copy to keep the content of anchors:
-/// text it built anew (an escape, a line folded) and expanded tags, for every
-/// anchor they are under.
+/// text it built anew (an escape, a folded line, a block scalar) and expanded
+/// tags, for every anchor they are under.
 const MAX_ANCHORED_TEXT_BYTES: usize = MAX_INPUT_BYTES;
+
+/// How many keys, values, lists and mappings a document may hold, with its
+/// aliases expanded.
+const MAX_NODES: usize = 4_000_000;
 
 /// Why the parser refused a document over one of the limits above; `None` for
 /// any other error.
@@ -54,7 +60,7 @@ pub(super) fn limit_reason(err: &serde_saphyr::Error) -> Option<String> {
     match err.budget_breach() {
         Some(BudgetBreach::RecordedAnchorEvents { .. }) => Some(format!(
             "the anchors (&name) of the document hold more than {MAX_ANCHORED_EVENTS} values in \
-             all; remove the anchors that no alias uses"
+             all; anchor less content, or remove the anchors that no alias uses"
         )),
         Some(BudgetBreach::ScalarBytes { .. }) => Some(format!(
             "the text of the document, aliases expanded, is over {MAX_TEXT_BYTES} bytes in all"
@@ -62,6 +68,10 @@ pub(super) fn limit_reason(err: &serde_saphyr::Error) -> Option<String> {
         Some(BudgetBreach::RecordedAnchorBytes { .. }) => Some(format!(
             "the text under the anchors (&name) of the document is over \
              {MAX_ANCHORED_TEXT_BYTES} bytes in all"
+        )),
+        Some(BudgetBreach::Nodes { .. }) => Some(format!(
+            "the document holds more than {MAX_NODES} keys, values, lists and mappings in all, \
+             aliases expanded"
         )),
         _ => None,
     }
@@ -77,7 +87,7 @@ fn options(which: Read) -> Options {
         budget: serde_saphyr::budget! {
             max_depth: PARSER_DEPTH,
             max_events: MAX_INPUT_BYTES,
-            max_nodes: MAX_INPUT_BYTES,
+            max_nodes: MAX_NODES,
             max_aliases: MAX_INPUT_BYTES,
             max_anchors: MAX_INPUT_BYTES,
             max_recorded_anchor_events: MAX_ANCHORED_EVENTS,

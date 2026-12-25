@@ -64,6 +64,7 @@ turned into a type, the reader refuses:
 
 - more than 16 MiB of input,
 - nesting deeper than 120 levels, and aliases that expand past fixed limits,
+- more than 4,000,000 keys, values, lists and mappings, aliases expanded,
 - more than 200,000 values under anchors (`&name`), used or not,
 - more than 16 MiB of text in all, aliases expanded, and more than 16 MiB
   of it copied for the anchors,
@@ -74,6 +75,9 @@ turned into a type, the reader refuses:
 Definitions have limits of their own: 16 levels, 4,096 schema nodes and 256
 values in one `enum`. A quotation of the input inside an error is cut to a
 fixed length and holds no control or bidirectional characters.
+
+Reading takes many times the input's size in memory. If memory is tight,
+refuse input well below 16 MiB before calling this crate.
 
 A document near the depth limit needs up to 4 MiB of stack in a debug build
 (`yaml::DEEP_DOCUMENT_STACK`).
