@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: [lint, coverage, wasm, deny, package]
+        gate: [lint, coverage, wasm, deny, package, fuzzcheck]
     steps:
       - uses: actions/checkout@v7
         with:
