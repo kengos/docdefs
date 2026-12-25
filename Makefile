@@ -3,7 +3,7 @@
 #
 #   make verify    everything CI checks
 #   make <gate>    one of them: lint, test, coverage, wasm, deny, package,
-#                  fuzzcheck
+#                  fuzzcheck, msrv
 #   make mutants   the changed lines, rewritten one at a time (not in verify)
 #   make fuzz      libFuzzer over the documents and the checks (not in verify)
 #   make publish   what the Publish workflow runs; not for use by hand
@@ -37,13 +37,13 @@ DOCKER_RUN := docker run --rm -v "$(CURDIR):/repo" -w /repo \
 INSTALL_GXX := command -v g++ >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq g++; }
 GATE = MAKE="$(MAKE)" V="$(V)" sh scripts/gate.sh
 
-.PHONY: help verify lint test coverage wasm deny package fuzzcheck publish mutants fuzz format lock \
-	_lint _test _coverage _wasm _deny _package _fuzzcheck _mutants _fuzz
+.PHONY: help verify lint test coverage wasm deny package fuzzcheck msrv publish mutants fuzz format lock \
+	_lint _test _coverage _wasm _deny _package _fuzzcheck _msrv _mutants _fuzz
 
 help: ## List the targets
 	@grep -hE '^[a-z]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 12
 
-verify: lint coverage wasm deny package fuzzcheck ## Every gate CI runs
+verify: lint coverage wasm deny package fuzzcheck msrv ## Every gate CI runs
 
 lint: ## Line budget, rustfmt, clippy and rustdoc, warnings as errors
 	@$(GATE) lint _lint
@@ -90,6 +90,14 @@ fuzzcheck: ## The fuzz targets compile, with the versions fuzz/Cargo.lock holds
 _fuzzcheck:
 	@$(DOCKER_RUN) '$(INSTALL_GXX); \
 		cargo check --manifest-path fuzz/Cargo.toml --locked'
+
+# The library alone: its tests are for the toolchain of the image.
+msrv: ## The library compiles with the `rust-version` of Cargo.toml
+	@$(GATE) msrv _msrv
+_msrv:
+	@$(DOCKER_RUN) 'rust=$$(sed -n "s/^rust-version = \"\(.*\)\"$$/\1/p" Cargo.toml); \
+		CARGO_HOME=/usr/local/cargo rustup toolchain install "$$rust" --profile minimal; \
+		cargo "+$$rust" check --lib --all-features --locked'
 
 # --no-verify: cargo builds nothing, so no code of a dependency runs next to
 # the token. The Publish workflow first runs `make package` on the same commit,

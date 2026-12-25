@@ -3,8 +3,7 @@ name = "docdefs"
 description = "Reads and checks a data dictionary (definitions.yml) and the data that fills it (params.json)"
 version = "0.1.0"
 edition = "2024"
-# What serde-saphyr needs. Clippy warns about a newer std API; no gate
-# builds with this version.
+# What serde-saphyr needs. `make msrv` compiles the library with it.
 rust-version = "1.89"
 license = "MIT OR Apache-2.0 OR BSD-3-Clause"
 repository = "https://github.com/kengos/docdefs"
