@@ -1,0 +1,8 @@
+yes: yes
+octal: 017
+octal_prefixed: 0o17
+standard_tag: !!str 5
+underscored: 1_000
+base: &base { x: 1 }
+merged: { <<: *base, y: 2 }
+past_128_bits: 10000000000000000000000000000000000000000

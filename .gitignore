@@ -1,0 +1,6 @@
+/target
+/fuzz/target
+/fuzz/Cargo.lock
+/fuzz/artifacts
+/.make-logs
+.DS_Store

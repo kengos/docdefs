@@ -1,0 +1,62 @@
+//! Reads and checks `definitions.yml`, a data dictionary written as an
+//! OpenAPI-style schema, and `params.json`, the data that fills it.
+//!
+//! - [`parse_definitions`] and [`parse_params`] read the two documents, from
+//!   YAML or JSON.
+//! - [`check_definitions`] and [`check_params`] report what is wrong with a
+//!   schema, or with params against it, as typed [`Finding`]s. They word
+//!   nothing: how a finding is shown is the caller's.
+//! - [`yaml`] is the reader underneath: YAML (and JSON) from an untrusted
+//!   source, bounded in size, depth and alias expansion.
+//! - [`Echo`] is a bounded quotation of untrusted text, free of control and
+//!   bidirectional characters. [`Error`] and [`yaml::YamlError`] quote only
+//!   through it.
+//!
+//! ```
+//! use docdefs::{Finding, check_params, parse_definitions, parse_params};
+//!
+//! let (defs, _nulls) = parse_definitions(
+//!     "type: object\nrequired: [code]\nproperties:\n  code: { type: string }\n",
+//! )?;
+//! let params = parse_params(r#"{ "cod": "A-1" }"#)?;
+//!
+//! let mut found = Vec::new();
+//! check_params(&defs, &params, &mut |finding| found.push(finding));
+//! assert_eq!(
+//!     found,
+//!     [
+//!         Finding::MissingRequired { key: "code".into() },
+//!         Finding::UnknownKey { key: "cod".into() },
+//!     ]
+//! );
+//! # Ok::<(), docdefs::Error>(())
+//! ```
+//!
+//! The `schema` feature derives `schemars::JsonSchema` for the types of
+//! `definitions.yml`. Its schemars version is part of this crate's API.
+
+mod checks;
+mod definitions;
+mod echo;
+mod error;
+#[doc(hidden)]
+pub mod internal;
+mod params;
+#[cfg(feature = "schema")]
+mod schema;
+pub mod yaml;
+
+pub use checks::{Bound, Counted, Finding, Report, check_definitions, check_params};
+pub use definitions::{
+    Definitions, EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_ENUM_VALUES,
+    MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType, parse_definitions, read_definitions,
+};
+pub use echo::{Echo, MAX_ECHO, MAX_INLINE_ECHO, MAX_MESSAGE, sanitize, sanitize_marked};
+pub use error::Error;
+pub use params::{is_blank, parse_params, resolve_path};
+pub use yaml::{NullAsEmpty, Wants};
+
+/// The README's example, compiled and run with the doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;

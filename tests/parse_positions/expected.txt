@@ -1,0 +1,91 @@
+## definitions-bad-type-variant.yml
+located definitions
+path: properties.name.type
+line: 4
+column: 11
+message: properties.name.type: unknown variant `strin`, expected one of string, number, integer, boolean, object, array at line 4, column 11
+
+## definitions-duplicate-key.yml
+located definitions
+path: properties.name
+line: 5
+column: 5
+message: the key `type` appears twice in one mapping
+
+## definitions-empty-value-properties.yml
+ok
+
+## definitions-local-tag.yml
+located definitions
+path: properties.name
+line: 4
+column: 5
+message: local YAML tags (`!name`) are not supported
+
+## definitions-non-string-property-key.yml
+located definitions
+path: properties
+line: 3
+column: 3
+message: mapping key `1` is not a string; every key must be one (quote it if it is a name)
+
+## definitions-null-properties.yml
+ok
+
+## definitions-root-not-object.yml
+located definitions
+path: type
+line: 0
+column: 0
+message: the definitions root must be `type: object` with `properties`
+
+## definitions-syntax-bad-indent.yml
+parse
+message: while parsing a block mapping, did not find expected key at line 5, column 4
+
+## definitions-unknown-property-key.yml
+located definitions
+path: properties.name.lable
+line: 5
+column: 5
+message: properties.name.lable: unknown field `lable`, expected one of type, format, title, description, example, enum, minLength, maxLength, minimum, maximum, minItems, maxItems, required, properties, items, …
+
+## params-duplicate-key.yml
+located params
+path: order
+line: 3
+column: 3
+message: the key `code` appears twice in one mapping
+
+## params-empty.yml
+ok null
+
+## params-integer-past-64-bits.yml
+ok {"order":{"total":1.8446744073709552e+19}}
+
+## params-nesting-125-levels.yml
+located params
+path: deep[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][…
+line: 1
+column: 126
+message: the document nests deeper than 120 levels
+
+## params-non-finite.yml
+non-finite params
+
+## params-non-string-key.yml
+located params
+path: totals
+line: 2
+column: 3
+message: mapping key `2024` is not a string; every key must be one (quote it if it is a name)
+
+## params-number-past-f64.yml
+non-finite params
+
+## params-scalar-edges.yml
+ok {"base":{"x":1},"merged":{"<<":{"x":1},"y":2},"octal":17.0,"octal_prefixed":15,"past_128_bits":1e+40,"standard_tag":"5","underscored":1000,"yes":"yes"}
+
+## params-syntax-unclosed-brace.yml
+parse
+message: unclosed bracket '{' at line 1, column 11
