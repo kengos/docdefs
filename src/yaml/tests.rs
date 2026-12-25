@@ -2,6 +2,7 @@
 
 mod checks;
 mod faults;
+mod from_value;
 mod limits;
 mod reads;
 mod strict;
