@@ -1,7 +1,101 @@
 # docdefs
 
-Reads and checks `definitions.yml`, a data dictionary, and `params.json`, the
-data that fills it.
+Reads and checks two files that travel together:
+
+- `definitions.yml`, a data dictionary written as an OpenAPI-style schema
+  (field types, titles, allowed values, display formats), and
+- `params.json`, the data that fills it.
+
+Both can be YAML or JSON, and the file names are only defaults: the crate
+takes text, so the caller chooses which files to read.
+
+It is the reader behind [Shojiku](https://github.com/kengos/shojiku), a PDF
+document engine, as a crate of its own so that other tools can use the same
+definitions. It does no drawing, no I/O and no network access.
+
+## Use
+
+```toml
+[dependencies]
+docdefs = "0.1"
+```
+
+```rust
+use docdefs::{check_params, parse_definitions, parse_params};
+
+fn main() -> Result<(), docdefs::Error> {
+    let (definitions, nulls) = parse_definitions(
+        r#"
+type: object
+required: [order]
+properties:
+  order:
+    type: object
+    required: [code]
+    properties:
+      code: { type: string, maxLength: 10 }
+      total: { type: number, format: currency, minimum: 0 }
+"#,
+    )?;
+    assert!(nulls.is_empty());
+
+    let params = parse_params(r#"{ "order": { "total": -1 } }"#)?;
+    let mut findings = Vec::new();
+    check_params(&definitions, &params, &mut |finding| findings.push(finding));
+
+    // `order.code` is missing, and `order.total` is below its minimum.
+    assert_eq!(findings.len(), 2);
+    Ok(())
+}
+```
+
+- A document that cannot be read is an `Error`, with the field path and the
+  line and column where the parser knows them.
+- A document that can be read but does not fit is reported as `Finding`s,
+  which are data: your program decides which are errors and how to word them.
+- A key with no value where a list or a mapping belongs is read as an empty
+  one, and `parse_definitions` returns where that happened.
+
+`docdefs::yaml` reads and writes any other type through the same reader.
+
+## Untrusted input
+
+Both files may come from someone you do not trust. Before a document is
+turned into a type, the reader refuses:
+
+- more than 16 MiB of input,
+- nesting deeper than 120 levels, and aliases that expand past fixed limits,
+- a key that appears twice, or that is not a string,
+- NaN, infinite numbers and numbers too large for a 64-bit float,
+- local YAML tags (`!name`).
+
+Definitions have limits of their own: 16 levels, 4,096 schema nodes and 256
+values in one `enum`. A quotation of the input inside an error is cut to a
+fixed length and holds no control or bidirectional characters.
+
+A document near the depth limit needs up to 4 MiB of stack in a debug build
+(`yaml::DEEP_DOCUMENT_STACK`).
+
+## Features
+
+- `schema` (off by default): derives `schemars::JsonSchema` for the types of
+  `definitions.yml`.
+
+## Versions
+
+Before 1.0, a minor version (0.2.0) may hold breaking changes and a patch
+version does not. A new `Error` or `Finding` variant counts as breaking, so a
+`match` over every variant is safe. `docdefs::internal` is not part of the API:
+it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
+
+## Development
+
+You need Docker and GNU Make. `make verify` runs everything CI does;
+`make help` lists the rest.
+
+The first version of this code was moved from
+[kengos/shojiku@e8d59aa](https://github.com/kengos/shojiku/commit/e8d59aa3e6fa260c16ca7f97f1c0a6707c631f6d),
+where its earlier history is.
 
 ## License
 

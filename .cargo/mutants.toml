@@ -1,0 +1,6 @@
+# Mutants no test can detect, each with why.
+exclude_re = [
+    # PARSER_DEPTH is a backstop: the reader refuses at MAX_DEPTH first, so a
+    # higher value changes no result.
+    "src/yaml/parser\\.rs:.*replace \\+ with \\*",
+]

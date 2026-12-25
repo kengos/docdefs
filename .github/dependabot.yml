@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    # The same number as `global-min-publish-age` in .cargo/config.toml.
+    cooldown:
+      default-days: 7
+    groups:
+      cargo-minor-patch:
+        update-types: [minor, patch]
+    # Cargo.toml says why serde-saphyr stays below 2.1.
+    ignore:
+      - dependency-name: serde-saphyr
+        versions: [">=2.1"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

@@ -1,0 +1,40 @@
+name: CI
+
+# Every job runs one `make` target, in the same pinned container as locally,
+# and together they are `make verify`.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: make ${{ matrix.gate }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [lint, coverage, wasm, deny, package]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: make ${{ matrix.gate }} V=1
+
+  # One check for a branch rule to require, whatever the matrix holds.
+  verify:
+    name: make verify
+    if: always()
+    needs: gate
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.gate.result }}" = success

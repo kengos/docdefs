@@ -1,0 +1,10 @@
+# Minimum publish age for registry dependencies (cargo 1.100 or newer).
+#
+# A registry version published less than 7 days ago is not added to a
+# lockfile, which gives crates.io and the crate's authors 7 days to remove or
+# yank a compromised release. A version Cargo.lock already records is used
+# whatever its age, so review the Cargo.lock diff of a pull request.
+#
+# Keep the number equal to the cargo `cooldown` in .github/dependabot.yml.
+[registry]
+global-min-publish-age = "7 days"

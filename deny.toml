@@ -1,0 +1,30 @@
+# cargo-deny configuration, run by `make deny`.
+
+[advisories]
+version = 2
+yanked = "deny"
+# Keep the list empty: a new ignore needs a written argument beside the entry.
+ignore = []
+
+[licenses]
+version = 2
+# The license is MIT OR Apache-2.0 OR BSD-3-Clause; dependencies stay within
+# permissive licenses compatible with all three.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unlicense",
+    "Unicode-3.0",
+]
+
+[bans]
+multiple-versions = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

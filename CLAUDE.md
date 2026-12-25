@@ -1,0 +1,36 @@
+# docdefs
+
+> For coding agents; humans start at [README.md](README.md).
+
+One crate that reads and checks `definitions.yml` and `params.json`. Every
+`.rs` file opens with a `//!` header, so `head -1` says what it is.
+
+| Where | What |
+| --- | --- |
+| `src/yaml.rs`, `src/yaml/` | the YAML/JSON reader and writer; the only code that calls serde-saphyr (clippy.toml enforces it) |
+| `src/error.rs` | `Error`, and the two steps every read takes |
+| `src/definitions.rs`, `src/definitions/` | the wire types, `parse_definitions`, the depth and node caps |
+| `src/params.rs` | `parse_params`, `resolve_path`, `is_blank` |
+| `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params`, `Finding` |
+| `src/echo.rs` | `Echo`: bounded, sanitized quotation of input |
+| `src/internal.rs` | what `shojiku-core` uses, with no stability promise |
+| `src/schema.rs` | the hand-written `JsonSchema` of `EnumEntry` (`schema` feature) |
+| `tests/parse_positions/` | a golden record of every parse error: path, line, column, text |
+| `fuzz/` | libFuzzer targets; `tests/fuzz_corpus` replays their corpus |
+
+## Rules
+
+- No local cargo: every check is a `make` target that runs in a container
+  (`make help`). Say something works only from a target's PASS line, and
+  never wrap a gate in a pipe or `; echo $?`. `make verify` is what CI runs.
+- Tests cover 100% of lines (`make coverage`). Unit tests go in sibling files
+  (`<mod>/tests.rs`), not inline.
+- Every input is untrusted: a bad document is an `Err` or a `Finding`, never
+  a panic. Text of the document reaches `Error` and `YamlError` only through
+  `Echo`.
+- The error texts and positions are part of what callers see. A change to
+  one shows in `tests/parse_positions/expected.txt` and in CHANGELOG.md.
+- Doc comments on the types of `definitions.yml` become JSON Schema
+  descriptions, which Shojiku publishes; write them for its readers.
+- Dependencies: permissive licenses only, no advisory ignored (`deny.toml`),
+  no version younger than 7 days (`.cargo/config.toml`).

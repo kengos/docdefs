@@ -1,0 +1,37 @@
+# Fuzz targets for the two documents this crate reads. A workspace of its own:
+# it needs nightly and libFuzzer, and nothing here is published. `make fuzz`
+# is the only thing that builds it; its Cargo.lock is not committed.
+[package]
+name = "docdefs-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0 OR BSD-3-Clause"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+docdefs = { path = ".." }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+
+# libFuzzer wants line numbers in its crash reports.
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "definitions"
+path = "fuzz_targets/definitions.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "params"
+path = "fuzz_targets/params.rs"
+test = false
+doc = false
+bench = false
