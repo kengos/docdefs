@@ -89,9 +89,24 @@ it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.
 
 ## Releasing
 
+Set up once, in this order:
+
+1. In the repository's settings, create the environment `release`: add a
+   required reviewer, set "Deployment branches and tags" to "Selected branches
+   and tags" with the branch `main` only, and turn off "Allow administrators to
+   bypass configured protection rules".
+2. On crates.io, add a trusted publisher: owner `kengos`, repository
+   `docdefs`, workflow `publish.yml`, environment `release`.
+
+Create the environment before the first run of the Publish workflow: if it
+does not exist, GitHub creates it with no protection.
+
+For each release:
+
 1. In a pull request, raise `version` in `Cargo.toml`, run `make lock`, and
    head the changelog's entry with the version.
-2. After the merge, start the Publish workflow on `main` and approve it.
+2. After the merge, wait until CI passes on `main`, then start the Publish
+   workflow on `main`. Approve it when its `package` job has passed.
 3. Tag the published commit `v<version>`.
 
 ## Development

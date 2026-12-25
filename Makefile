@@ -80,8 +80,9 @@ _package:
 	@$(DOCKER_RUN) 'cargo package --list --locked --allow-dirty; \
 		cargo publish --dry-run --locked --allow-dirty'
 
-# --no-verify: no code of a dependency runs next to the token. `make package`
-# has built the same tarball before (.github/workflows/publish.yml).
+# --no-verify: cargo builds nothing, so no code of a dependency runs next to
+# the token. The Publish workflow first runs `make package` on the same commit,
+# in a job of its own with no token (.github/workflows/publish.yml).
 publish: ## Upload the crate (only the Publish workflow runs this)
 	@test -n "$$CARGO_REGISTRY_TOKEN" || { echo "publish: no CARGO_REGISTRY_TOKEN" >&2; exit 1; }
 	@docker run --rm -v "$(CURDIR):/repo" -w /repo -e CARGO_REGISTRY_TOKEN \
