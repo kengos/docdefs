@@ -1,7 +1,8 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: /
+    # The fuzz crate has a Cargo.lock of its own, which `make fuzzcheck` builds with.
+    directories: [/, /fuzz]
     schedule:
       interval: weekly
     # The same number as `global-min-publish-age` in .cargo/config.toml.
