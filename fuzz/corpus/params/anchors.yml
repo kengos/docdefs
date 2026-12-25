@@ -1,0 +1,7 @@
+styles:
+  - &small { size: 9, "note\t": !!str 5 }
+  - &row [*small, "a \L b", *small]
+rows:
+  - *row
+  - *row
+"": { "": 1 }

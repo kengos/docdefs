@@ -1,0 +1,90 @@
+//! What a document may hold in all: the content under its anchors, and its
+//! text. Each limit is read exactly at its value and refused one past it, in
+//! words that name it.
+
+use super::refused;
+use crate::yaml::{MAX_INPUT_BYTES, YamlError, YamlErrorKind, parse};
+use crate::{Error, parse_definitions, parse_params};
+
+/// Asserts that `input` is refused with `reason` and the place it stopped at.
+fn refused_for(input: &str, reason: &str) -> YamlError {
+    let err = refused(input, YamlErrorKind::Syntax);
+    assert_eq!(err.path, None);
+    assert!(err.line > 0 && err.column > 0, "{err:?}");
+    assert_eq!(
+        err.message.as_str(),
+        format!("{reason} at line {}, column {}", err.line, err.column)
+    );
+    err
+}
+
+/// Two anchored lists, which count for `events` in all: each its items, its
+/// start and its end.
+fn anchored_lists(events: usize) -> String {
+    let list = |items: usize| vec!["1"; items].join(", ");
+    format!(
+        "a: &a [{}]\nb: &b [{}]\n",
+        list(events / 2 - 2),
+        list(events - events / 2 - 2)
+    )
+}
+
+const ANCHORED_EVENTS: &str = "the anchors (&name) of the document hold more than 200000 values \
+                               in all; remove the anchors that no alias uses";
+
+#[test]
+fn the_content_under_every_anchor_is_bounded_by_one_total() {
+    parse(&anchored_lists(200_000)).expect("the limit itself is read");
+    let err = refused_for(&anchored_lists(200_001), ANCHORED_EVENTS);
+    assert_eq!(err.line, 2, "the total is passed in the second list");
+}
+
+#[test]
+fn a_document_past_a_limit_is_a_parse_error_of_both_doors() {
+    let input = anchored_lists(200_001);
+    for err in [
+        parse_params(&input).map(|_| ()).expect_err("params"),
+        parse_definitions(&input)
+            .map(|_| ())
+            .expect_err("definitions"),
+    ] {
+        let Error::Parse(message) = &err else { panic!("{err:?}") };
+        assert!(message.starts_with(ANCHORED_EVENTS), "{err:?}");
+    }
+}
+
+#[test]
+fn the_text_of_a_document_is_bounded_with_its_aliases_expanded() {
+    // An alias counts for the text it stands for, so half the limit twice is
+    // the limit.
+    let half = "x".repeat(MAX_INPUT_BYTES / 2);
+    parse(&format!("[&a {half}, *a]")).expect("the limit itself is read");
+    refused_for(
+        &format!("[y, &a {half}, *a]"),
+        "the text of the document, aliases expanded, is over 16777216 bytes in all",
+    );
+}
+
+#[test]
+fn the_text_under_the_anchors_is_bounded_once_for_each_anchor() {
+    // An escape makes the parser build the text anew, and only such text
+    // counts. It is under two anchors here, so it counts twice.
+    let half = format!("\"\\t{}\"", "x".repeat(MAX_INPUT_BYTES / 2 - 1));
+    parse(&format!("&a [&b {half}]")).expect("the limit itself is read");
+    refused_for(
+        &format!("&a [&b {half}, \"\\t\"]"),
+        "the text under the anchors (&name) of the document is over 16777216 bytes in all",
+    );
+}
+
+#[test]
+fn one_style_shared_five_thousand_times_is_read() {
+    let mut src = String::from(
+        "base: &s { fontSize: 9, fontWeight: bold, color: \"#000000\", textAlign: left }\nrows:\n",
+    );
+    src.push_str(&"  - *s\n".repeat(5_000));
+    let tree = parse(&src).expect("parses").into_tree();
+    let Some(crate::yaml::Value::Sequence(rows)) = tree.get("rows") else { panic!("{tree:?}") };
+    assert_eq!(rows.len(), 5_000);
+    assert!(rows.iter().all(|row| Some(row) == tree.get("base")));
+}

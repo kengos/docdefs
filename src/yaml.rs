@@ -23,7 +23,17 @@
 //!   standard tag cannot be read as (`!!int abc`) is the parser's refusal,
 //!   reported as [`YamlErrorKind::Syntax`];
 //! - a document whose aliases replay more than [`MAX_ALIAS_EVENTS`] events
-//!   in all, counted by the parser, reported as [`YamlErrorKind::Syntax`].
+//!   in all, counted by the parser, reported as [`YamlErrorKind::Syntax`];
+//! - a document that holds too much in all, counted by the parser and reported
+//!   the same way:
+//!   - more than 200,000 values under its anchors, used or not (a key, and the
+//!     start and the end of a list or a mapping, are one each);
+//!   - more than 16 MiB of text (keys, values and expanded standard tags),
+//!     with its aliases expanded;
+//!   - more than 16 MiB of text copied for its anchors: expanded standard
+//!     tags, and what the parser built anew (an escape, a folded line).
+//!
+//!   What is under two anchors counts twice for them.
 //!
 //! [`Value`] is this crate's own tree rather than the parser's, and it is
 //! built through `serde`'s data model, so the walks over a document are

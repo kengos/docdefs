@@ -64,6 +64,9 @@ turned into a type, the reader refuses:
 
 - more than 16 MiB of input,
 - nesting deeper than 120 levels, and aliases that expand past fixed limits,
+- more than 200,000 values under anchors (`&name`), used or not,
+- more than 16 MiB of text in all, aliases expanded, and more than 16 MiB
+  of it copied for the anchors,
 - a key that appears twice, or that is not a string,
 - NaN, infinite numbers and numbers too large for a 64-bit float,
 - local YAML tags (`!name`).
