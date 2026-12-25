@@ -317,3 +317,56 @@ properties:
     check_definitions(&defs, &mut |finding| found.push(finding));
     assert_eq!(found, vec![]);
 }
+
+#[test]
+fn an_empty_key_keeps_its_place_in_the_path() {
+    // Every key but the first follows a `.`, an empty first key included, so
+    // `.a` (inside the key ``) is not taken for the root's `a`.
+    let defs = definitions(
+        r#"
+type: object
+properties:
+  "":
+    type: object
+    required: [b]
+    properties:
+      "": { type: object, properties: { c: { type: string, format: currency } } }
+      a: { type: string }
+      b: { type: string }
+      rows: { type: array, items: { type: number, format: date } }
+"#,
+    );
+    let mut found = Vec::new();
+    check_definitions(&defs, &mut |finding| found.push(finding));
+    let ignored = |key: &str, format: &str, schema_type| Finding::FormatIgnored {
+        key: key.into(),
+        format: format.into(),
+        schema_type,
+    };
+    assert_eq!(
+        found,
+        vec![
+            ignored("..c", "currency", SchemaType::String),
+            ignored(".rows", "date", SchemaType::Number),
+        ]
+    );
+
+    let params = json!({ "": { "": { "c": 1 }, "a": 1, "rows": [1, "no"], "z": 1 } });
+    let mut found = Vec::new();
+    check_params(&defs, &params, &mut |finding| found.push(finding));
+    let mismatch = |key: &str, expected, actual| Finding::TypeMismatch {
+        key: key.into(),
+        expected,
+        actual,
+    };
+    assert_eq!(
+        found,
+        vec![
+            Finding::MissingRequired { key: ".b".into() },
+            mismatch("..c", SchemaType::String, "number"),
+            mismatch(".a", SchemaType::String, "number"),
+            mismatch(".rows[1]", SchemaType::Number, "string"),
+            Finding::UnknownKey { key: ".z".into() },
+        ]
+    );
+}

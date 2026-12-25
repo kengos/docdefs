@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- What a document holds in all has limits: 4,000,000 keys, values, lists and
+  mappings and 16 MiB of text, both with its aliases expanded, and 200,000
+  values and 16 MiB of copied text under its anchors (`&name`). A document over
+  one is a parse error that names it.
+- Checking a large document is faster.
+
 ## 0.1.0
 
 The first version, moved out of `shojiku-core`:

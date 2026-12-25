@@ -264,3 +264,50 @@ fn required_must_name_a_declared_property() {
     .expect_err("reject");
     assert!(matches!(nested, Error::Located { .. }), "{nested:?}");
 }
+
+#[test]
+fn a_refused_schema_is_named_by_its_whole_path() {
+    let refused = |yaml: &str| {
+        let err = parse_definitions(yaml).expect_err("reject");
+        let Error::Located { path, .. } = &err else { panic!("{err:?}") };
+        path.as_str().to_owned()
+    };
+    for (node, path) in [
+        ("{ type: string, required: [x] }", "properties."),
+        ("{ type: object, required: [x] }", "properties."),
+        (
+            "{ type: object, properties: { a: { type: string, required: [x] } } }",
+            "properties..properties.a",
+        ),
+        (
+            "{ type: array, items: { type: object, properties: { \"\": { type: string, required: [x] } } } }",
+            "properties..items.properties.",
+        ),
+    ] {
+        let yaml = format!("type: object\nproperties:\n  \"\": {node}\n");
+        assert_eq!(refused(&yaml), path, "{node}");
+    }
+    let sibling = "type: object\nproperties:\n  a: { type: array, items: { type: object, properties: { x: { type: string } } } }\n  b: { type: string, required: [x] }\n";
+    assert_eq!(refused(sibling), "properties.b");
+    assert_eq!(
+        refused("type: object\nrequired: [x]\nproperties: {}\n"),
+        "required"
+    );
+}
+
+#[test]
+fn a_too_deep_schema_is_named_by_its_own_path_after_other_nodes() {
+    let whole = chained(MAX_SCHEMA_DEPTH, "properties");
+    let (_, deep) = whole
+        .trim_end()
+        .split_once("  a: ")
+        .expect("the chain's node");
+    let yaml = format!(
+        "type: object\nproperties:\n  a: {{ type: object, properties: {{ x: {{ type: string }} }} }}\n  b: {{ type: array, items: {{ type: string }}, properties: {{ c: {deep} }} }}\n"
+    );
+    let path = depth_refusal(&yaml);
+    assert!(
+        path.starts_with("properties.b.properties.c.properties."),
+        "{path}"
+    );
+}

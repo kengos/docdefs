@@ -15,8 +15,11 @@ pub enum YamlErrorKind {
     /// Over [`super::MAX_INPUT_BYTES`]; nothing was read.
     TooLarge,
     /// Refused by the parser itself: not well-formed YAML, a value its
-    /// standard tag cannot be read as (`!!int abc`), or aliases replaying
-    /// more than [`super::MAX_ALIAS_EVENTS`] events.
+    /// standard tag cannot be read as (`!!int abc`), or a document over a
+    /// limit on what it holds in all: [`super::MAX_ALIAS_EVENTS`] events
+    /// replayed by aliases, 200,000 values under anchors, 16 MiB of text and
+    /// 4,000,000 keys, values, lists and mappings with the aliases expanded,
+    /// and 16 MiB of text copied for the anchors.
     Syntax,
     /// Nested deeper than [`super::MAX_DEPTH`].
     TooDeep,
@@ -105,7 +108,7 @@ impl YamlError {
     }
 
     /// A refusal the parser made on its own: a local tag, or anything else
-    /// (not well-formed, a standard tag it cannot read, the alias bound).
+    /// (not well-formed, a standard tag it cannot read, a limit it counts).
     /// `path` spells where the read stopped, for the refusal that sits at a
     /// node (a tag); a syntax error is located by line/column alone.
     #[expect(
@@ -119,7 +122,13 @@ impl YamlError {
                 "local YAML tags (`!name`) are not supported",
             )
             .at_path(path()),
-            _ => YamlError::new(YamlErrorKind::Syntax, err.to_string()),
+            _ => {
+                let message = match super::parser::limit_reason(err) {
+                    Some(reason) => with_place(&reason, err),
+                    None => err.to_string(),
+                };
+                YamlError::new(YamlErrorKind::Syntax, message)
+            }
         };
         error.located(err)
     }
@@ -140,12 +149,6 @@ impl YamlError {
         at_null: bool,
     ) -> Self {
         use serde_saphyr::Error as E;
-        let without_value = |reason: &str| {
-            let at = err.location().map_or_else(String::new, |at| {
-                format!(" at line {}, column {}", at.line(), at.column())
-            });
-            format!("{reason}{at}")
-        };
         let reason = match err.original_error() {
             E::NonFiniteFloat { value, .. } => {
                 let message = format!("the number `{value}` is not finite; {NON_FINITE}");
@@ -154,10 +157,10 @@ impl YamlError {
                     .at_path_if(path);
             }
             E::Unexpected { expected, .. } if at_null && *expected == "sequence start" => {
-                without_value(NO_LIST)
+                with_place(NO_LIST, err)
             }
             E::Unexpected { expected, .. } if at_null && *expected == "mapping start" => {
-                without_value(NO_MAPPING)
+                with_place(NO_MAPPING, err)
             }
             _ => err.to_string(),
         };
@@ -193,4 +196,17 @@ impl YamlError {
         }
         self
     }
+}
+
+/// `reason`, followed by the place the parser stopped at, as its own messages
+/// end.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the door itself: the parser's error is read for its location here"
+)]
+fn with_place(reason: &str, err: &serde_saphyr::Error) -> String {
+    let at = err.location().map_or_else(String::new, |at| {
+        format!(" at line {}, column {}", at.line(), at.column())
+    });
+    format!("{reason}{at}")
 }

@@ -7,7 +7,8 @@
 //!   schema, or with params against it, as typed [`Finding`]s. They word
 //!   nothing: how a finding is shown is the caller's.
 //! - [`yaml`] is the reader underneath: YAML (and JSON) from an untrusted
-//!   source, bounded in size, depth and alias expansion.
+//!   source, bounded in size, depth, alias expansion and what it holds in
+//!   all.
 //! - [`Echo`] is a bounded quotation of untrusted text, free of control and
 //!   bidirectional characters. [`Error`] and [`yaml::YamlError`] quote only
 //!   through it.

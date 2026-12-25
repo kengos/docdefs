@@ -13,27 +13,32 @@ use super::schema::{MAX_ENUM_VALUES, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema,
 use crate::echo::Echo;
 use crate::error::Error;
 use crate::yaml::Value;
+use crate::yaml::trail::Trail;
+use std::collections::BTreeMap;
 
-/// Walk state: the running node budget.
-struct Walk {
+/// Walk state: the running node budget, and the node the walk is at.
+#[derive(Default)]
+struct Walk<'a> {
     nodes: usize,
+    trail: Trail<'a>,
 }
 
 /// Checks the parsed definitions' shape; any violation is a located
 /// parse error (line 0 — the path names the offending schema node).
 pub(super) fn check_shape(defs: &Definitions) -> Result<(), Error> {
     if defs.schema_type != SchemaType::Object {
+        let mut trail = Trail::default();
+        trail.push_key("type");
         return Err(err(
-            "type",
+            &trail,
             "the definitions root must be `type: object` with `properties`",
         ));
     }
-    check_required_declared("required", &defs.required, &defs.properties)?;
-    let mut walk = Walk { nodes: 0 };
-    for (name, schema) in &defs.properties {
-        check_node(&mut walk, &format!("properties.{name}"), schema)?;
-    }
-    Ok(())
+    let mut walk = Walk::default();
+    walk.trail.push_key("required");
+    check_required_declared(&walk.trail, &defs.required, &defs.properties)?;
+    walk.trail.pop();
+    check_properties(&mut walk, &defs.properties)
 }
 
 /// Refuses a schema nested deeper than [`MAX_SCHEMA_DEPTH`], on the pass-1
@@ -44,85 +49,108 @@ pub(super) fn check_shape(defs: &Definitions) -> Result<(), Error> {
 /// the typed parse, it also wins over every other schema error: a file both
 /// too deep and over the node or enum cap (or mistyped) reports the depth.
 pub(super) fn check_depth(raw: &Value) -> Result<(), Error> {
-    for_each_property(raw, "properties", 1)
+    for_each_property(raw, &mut Trail::default(), 1)
 }
 
-fn depth_node(node: &Value, path: &str, depth: usize) -> Result<(), Error> {
+fn depth_node<'a>(node: &'a Value, trail: &mut Trail<'a>, depth: usize) -> Result<(), Error> {
     if depth > MAX_SCHEMA_DEPTH {
         return Err(err(
-            path,
+            trail,
             &format!("schema nests deeper than {MAX_SCHEMA_DEPTH} levels"),
         ));
     }
     if let Some(items) = node.get("items") {
-        depth_node(items, &format!("{path}.items"), depth + 1)?;
+        trail.push_key("items");
+        depth_node(items, trail, depth + 1)?;
+        trail.pop();
     }
-    for_each_property(node, &format!("{path}.properties"), depth + 1)
+    for_each_property(node, trail, depth + 1)
 }
 
 /// Every schema under `node`'s `properties`, in key order.
-fn for_each_property(node: &Value, path: &str, depth: usize) -> Result<(), Error> {
+fn for_each_property<'a>(
+    node: &'a Value,
+    trail: &mut Trail<'a>,
+    depth: usize,
+) -> Result<(), Error> {
     let Some(Value::Mapping(props)) = node.get("properties") else {
         return Ok(());
     };
     let mut named: Vec<&(String, Value)> = props.iter().collect();
     named.sort_by(|a, b| a.0.cmp(&b.0));
+    trail.push_key("properties");
     for (name, child) in named {
-        depth_node(child, &format!("{path}.{name}"), depth)?;
+        trail.push_key(name);
+        depth_node(child, trail, depth)?;
+        trail.pop();
     }
+    trail.pop();
     Ok(())
 }
 
-fn check_node(walk: &mut Walk, path: &str, schema: &Schema) -> Result<(), Error> {
+fn check_properties<'a>(
+    walk: &mut Walk<'a>,
+    properties: &'a BTreeMap<String, Schema>,
+) -> Result<(), Error> {
+    walk.trail.push_key("properties");
+    for (name, schema) in properties {
+        walk.trail.push_key(name);
+        check_node(walk, schema)?;
+        walk.trail.pop();
+    }
+    walk.trail.pop();
+    Ok(())
+}
+
+fn check_node<'a>(walk: &mut Walk<'a>, schema: &'a Schema) -> Result<(), Error> {
     walk.nodes += 1;
     if walk.nodes > MAX_SCHEMA_NODES {
         return Err(err(
-            path,
+            &walk.trail,
             &format!("definitions declare more than {MAX_SCHEMA_NODES} schema nodes"),
         ));
     }
-    check_enum_entries(path, schema)?;
+    check_enum_entries(&walk.trail, schema)?;
     let is_object = schema.schema_type == SchemaType::Object;
     let is_array = schema.schema_type == SchemaType::Array;
     if !schema.properties.is_empty() && !is_object {
-        return Err(err(path, "`properties` requires `type: object`"));
+        return Err(err(&walk.trail, "`properties` requires `type: object`"));
     }
     if !schema.required.is_empty() && !is_object {
-        return Err(err(path, "`required` requires `type: object`"));
+        return Err(err(&walk.trail, "`required` requires `type: object`"));
     }
-    check_required_declared(path, &schema.required, &schema.properties)?;
+    check_required_declared(&walk.trail, &schema.required, &schema.properties)?;
     if schema.items.is_some() && !is_array {
-        return Err(err(path, "`items` requires `type: array`"));
+        return Err(err(&walk.trail, "`items` requires `type: array`"));
     }
     if let Some(items) = &schema.items {
         // Arrays nest anywhere the params do (a row can carry a list) —
         // the schema stays params-isomorphic; only the depth cap (checked
         // before the parse, in `check_depth`) bounds it.
-        check_node(walk, &format!("{path}.items"), items)?;
+        walk.trail.push_key("items");
+        check_node(walk, items)?;
+        walk.trail.pop();
     }
-    for (name, child) in &schema.properties {
-        check_node(walk, &format!("{path}.properties.{name}"), child)?;
-    }
-    Ok(())
+    check_properties(walk, &schema.properties)
 }
 
 /// The `enum` list stays within its cap, and a LABELED entry declares a
 /// scalar value: a labeled container could never match a params value
 /// (membership is checked for scalar-typed fields only), so accepting one
 /// would promise a label that can never render.
-fn check_enum_entries(path: &str, schema: &Schema) -> Result<(), Error> {
+fn check_enum_entries(trail: &Trail<'_>, schema: &Schema) -> Result<(), Error> {
     let Some(values) = &schema.enum_values else {
         return Ok(());
     };
     if values.len() > MAX_ENUM_VALUES {
         return Err(err(
-            path,
+            trail,
             &format!("`enum` lists more than {MAX_ENUM_VALUES} values"),
         ));
     }
     for entry in values {
         if entry.label().is_some() && (entry.value().is_object() || entry.value().is_array()) {
-            return Err(err(path, "a labeled `enum` entry needs a scalar `value`"));
+            return Err(err(trail, "a labeled `enum` entry needs a scalar `value`"));
         }
     }
     Ok(())
@@ -133,14 +161,14 @@ fn check_enum_entries(path: &str, schema: &Schema) -> Result<(), Error> {
 /// `Finding::UnknownKey` at once on the same data (this closed subset has no
 /// `additionalProperties`).
 fn check_required_declared(
-    path: &str,
+    trail: &Trail<'_>,
     required: &[String],
-    properties: &std::collections::BTreeMap<String, super::Schema>,
+    properties: &BTreeMap<String, Schema>,
 ) -> Result<(), Error> {
     for key in required {
         if !properties.contains_key(key) {
             return Err(err(
-                path,
+                trail,
                 "`required` names a key that is not a declared property",
             ));
         }
@@ -150,13 +178,13 @@ fn check_required_declared(
 
 /// A located error with no line info: the schema path is the locator.
 ///
-/// `path` comes from the document; `message` is always a literal from this
+/// The path comes from the document; `message` is always a literal from this
 /// module, but both take the same bounded type so the distinction never has
 /// to be re-derived by whoever adds the next check.
-fn err(path: &str, message: &str) -> Error {
+fn err(trail: &Trail<'_>, message: &str) -> Error {
     Error::Located {
         what: "definitions",
-        path: Echo::from(path),
+        path: Echo::from(trail.spell()),
         line: 0,
         column: 0,
         message: Echo::from(message),

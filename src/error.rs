@@ -24,7 +24,8 @@ use serde::de::DeserializeOwned;
 /// are the input's size and [`MAX_INPUT_BYTES`].
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The input is not well-formed YAML or JSON.
+    /// The input is not well-formed YAML or JSON, or it holds more than a limit
+    /// of [`crate::yaml`] allows.
     #[error("failed to parse YAML/JSON: {0}")]
     Parse(Echo),
     /// The document was read, but could not be turned into JSON.
