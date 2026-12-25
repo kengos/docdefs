@@ -1,7 +1,8 @@
 name: Publish
 
 # Publishes the version in Cargo.toml to crates.io. Started by hand, on main
-# only; the `release` environment asks for an approval first.
+# only. The `release` environment asks for an approval first only if the
+# repository's settings say so (README.md, Releasing).
 #
 # There is no stored token: crates.io trades this run's GitHub identity for one
 # that lives 30 minutes. Its trusted publisher is registered with this file's
@@ -15,22 +16,37 @@ concurrency:
   group: publish
 
 jobs:
-  crates-io:
-    name: crates.io
+  # Builds the crate from its tarball, which runs the build scripts and macros
+  # of the dependencies, on a runner with no publishing credentials. Both jobs
+  # check out the same commit.
+  package:
+    name: package
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make package V=1
+
+  # Never builds any code of a dependency.
+  crates-io:
+    name: crates.io
+    needs: package
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: release
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Builds the crate from its tarball, before there is a token: build
-      # scripts and macros of the dependencies run here and not below.
-      - run: make package V=1
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
       - run: make publish
