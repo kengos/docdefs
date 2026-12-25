@@ -5,6 +5,7 @@
 #   make <gate>    one of them: lint, test, coverage, wasm, deny, package
 #   make mutants   the changed lines, rewritten one at a time (not in verify)
 #   make fuzz      libFuzzer over the two documents (not in verify)
+#   make publish   what the Publish workflow runs; not for use by hand
 #
 # A gate prints one PASS or FAIL line and exits with its own code; the whole
 # output is in .make-logs/, a failure's in .make-logs/last-error.log. V=1
@@ -33,7 +34,7 @@ DOCKER_RUN := docker run --rm -v "$(CURDIR):/repo" -w /repo \
 	-e CARGO_TERM_COLOR=never $(RUST_IMAGE) sh -euc
 GATE = MAKE="$(MAKE)" V="$(V)" sh scripts/gate.sh
 
-.PHONY: help verify lint test coverage wasm deny package mutants fuzz format lock \
+.PHONY: help verify lint test coverage wasm deny package publish mutants fuzz format lock \
 	_lint _test _coverage _wasm _deny _package _mutants _fuzz
 
 help: ## List the targets
@@ -78,6 +79,13 @@ package: ## The crate as crates.io would get it, built from its tarball
 _package:
 	@$(DOCKER_RUN) 'cargo package --list --locked --allow-dirty; \
 		cargo publish --dry-run --locked --allow-dirty'
+
+# --no-verify: no code of a dependency runs next to the token. `make package`
+# has built the same tarball before (.github/workflows/publish.yml).
+publish: ## Upload the crate (only the Publish workflow runs this)
+	@test -n "$$CARGO_REGISTRY_TOKEN" || { echo "publish: no CARGO_REGISTRY_TOKEN" >&2; exit 1; }
+	@docker run --rm -v "$(CURDIR):/repo" -w /repo -e CARGO_REGISTRY_TOKEN \
+		-e CARGO_TERM_COLOR=never $(RUST_IMAGE) cargo publish --locked --no-verify
 
 # Each mutant is one rewrite of a changed line; one that no test detects is
 # MISSED and fails the gate. It runs on a copy, so a stopped run leaves no
