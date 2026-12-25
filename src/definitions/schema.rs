@@ -57,7 +57,7 @@ pub struct Schema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_items: Option<u64>,
     /// Required child keys (objects only). A key is satisfied by any
-    /// present, non-`null` value — an empty string is `minLength`'s job.
+    /// present, non-`null` value, an empty string included.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required: Vec<String>,
     /// Child schemas (objects only). Iteration order is sorted; display

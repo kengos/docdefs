@@ -43,7 +43,8 @@ pub struct Definitions {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Required top-level keys (present and non-`null` in params).
+    /// Required top-level keys. A key is satisfied by any present,
+    /// non-`null` value, an empty string included.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required: Vec<String>,
     /// The top-level properties: scalar fields, object groups, and array
