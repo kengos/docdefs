@@ -87,6 +87,13 @@ version does not. A new `Error` or `Finding` variant counts as breaking, so a
 `match` over every variant is safe. `docdefs::internal` is not part of the API:
 it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
 
+## Releasing
+
+1. In a pull request, raise `version` in `Cargo.toml`, run `make lock`, and
+   head the changelog's entry with the version.
+2. After the merge, start the Publish workflow on `main` and approve it.
+3. Tag the published commit `v<version>`.
+
 ## Development
 
 You need Docker and GNU Make. `make verify` runs everything CI does;
