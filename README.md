@@ -54,9 +54,10 @@ properties:
   which are data: your program decides which are errors and how to word them.
 - An error for a NaN or an infinite number names the document but not the place.
 - `check_params` reports nothing when the outermost value of the params is not
-  an object (a list, a string). Check for one if you need it.
-- The `key` and `format` of a `Finding` are the input's own text. Bound and
-  sanitize them before you show or log them, for example with `Echo`.
+  an object (a list, a string, or the `null` of an empty document). Check for
+  one if you need it.
+- The `key` of a `Finding` is built from the input's own keys, unsanitized.
+  Bound and sanitize it before you show or log it, for example with `Echo`.
 - A key with no value where a list or a mapping belongs is an error; an
   empty one is `[]` or `{}`.
 

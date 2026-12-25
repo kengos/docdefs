@@ -37,7 +37,8 @@ pub use schema::{
     doc = "\nRead a document with [`parse_definitions`]. The limits on its depth and its \
            number of schema nodes ([`MAX_SCHEMA_DEPTH`], [`MAX_SCHEMA_NODES`], \
            [`MAX_ENUM_VALUES`]) are checked there, not by this type's `Deserialize`: \
-           a `Definitions` read with `serde` directly has none of them."
+           a `Definitions` read with `serde` directly has none of them, nor the checks \
+           that the root is `type: object` and that each key sits on a type it applies to."
 )]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

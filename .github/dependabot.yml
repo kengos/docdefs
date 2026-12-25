@@ -1,7 +1,8 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    # The fuzz crate has a Cargo.lock of its own, which `make fuzzcheck` builds with.
+    # The fuzz crate has a Cargo.lock of its own. Only its direct dependencies
+    # are updated there; `make lock` brings the rest in line.
     directories: [/, /fuzz]
     schedule:
       interval: weekly

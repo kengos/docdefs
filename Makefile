@@ -85,9 +85,14 @@ _package:
 
 # The toolchain of the image, not the nightly one that `make fuzz` runs with, so
 # only a change in this repository can break it.
+# The parser must be the version the crate itself is tested with.
 fuzzcheck: ## The fuzz targets compile, with the versions fuzz/Cargo.lock holds
 	@$(GATE) fuzzcheck _fuzzcheck
 _fuzzcheck:
+	@for crate in serde-saphyr granit-parser; do \
+		[ "$$(grep -A1 "^name = \"$$crate\"$$" Cargo.lock)" = "$$(grep -A1 "^name = \"$$crate\"$$" fuzz/Cargo.lock)" ] \
+			|| { echo "fuzzcheck: Cargo.lock and fuzz/Cargo.lock hold different versions of $$crate; run make lock" >&2; exit 1; }; \
+	done
 	@$(DOCKER_RUN) '$(INSTALL_GXX); \
 		cargo check --manifest-path fuzz/Cargo.toml --locked'
 
@@ -155,4 +160,5 @@ format: ## Apply rustfmt
 
 lock: ## Bring both Cargo.lock in line with Cargo.toml (never a version under 7 days old)
 	@$(DOCKER_RUN) 'cargo metadata --format-version 1 > /dev/null; \
+		cp Cargo.lock fuzz/Cargo.lock; \
 		cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null'

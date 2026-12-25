@@ -18,8 +18,8 @@
 //!   `f64`), which poisons every computation and which `serde_json` would
 //!   silently turn into `null`. An integer wider than 64 bits is a float in
 //!   the tree, rounded. A typed read from the source rounds it for a float
-//!   field, but for a [`serde_json::Value`] refuses one of 65 to 128 bits.
-//!   Quote one to keep its digits;
+//!   field, but for a [`serde_json::Value`] or inside an untagged enum refuses
+//!   one of 65 to 128 bits. Quote one to keep its digits;
 //! - a local YAML tag (`!name`), which no document read here uses.
 //!   The standard tags (`!!str`) are the parser's to resolve; a value its
 //!   standard tag cannot be read as (`!!int abc`) is the parser's refusal,
@@ -168,9 +168,11 @@ pub fn to_string<T: Serialize + ?Sized>(value: &T) -> Result<String, YamlError> 
 /// below `value`; there is no line/column, since a tree has no source.
 ///
 /// A scalar is the type the tree holds: a string field refuses `2024`, which
-/// [`from_str`] reads as text. In the other direction, this reads what
-/// [`from_str`] refuses in a document:
+/// [`from_str`] reads as text. In the other direction, this reads some of what
+/// [`from_str`] refuses in a document, for example:
 ///
+/// - a list as a struct or a struct variant, its values taken in the order of
+///   the fields;
 /// - `{}` as a unit or a unit struct, and `[]` as a unit struct;
 /// - `{A: {}}` as the unit variant `A`;
 /// - an integer as the tag of an internally tagged enum, naming a variant by

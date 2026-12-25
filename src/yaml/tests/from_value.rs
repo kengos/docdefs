@@ -20,6 +20,13 @@ struct Marker;
 #[derive(Debug, Deserialize, PartialEq)]
 enum Shape {
     Dot,
+    Line { from: u8, to: u8 },
+}
+
+#[derive(Debug, Deserialize, PartialEq)]
+struct Pair {
+    n: u8,
+    name: String,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -27,6 +34,21 @@ enum Shape {
 enum Tagged {
     First { n: u8 },
     Second { n: u8 },
+}
+
+#[test]
+fn a_list_is_the_fields_of_a_struct_in_order() {
+    assert_eq!(
+        only_from_the_tree::<Pair>("[1, x]"),
+        Pair {
+            n: 1,
+            name: "x".to_owned()
+        }
+    );
+    assert_eq!(
+        only_from_the_tree::<Shape>("{Line: [1, 2]}"),
+        Shape::Line { from: 1, to: 2 }
+    );
 }
 
 #[test]
