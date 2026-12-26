@@ -6,6 +6,8 @@ use crate::definitions::{Definitions, FieldType, SchemaType};
 use crate::parse_definitions;
 use serde_json::json;
 
+mod key_length;
+
 fn definitions(yaml: &str) -> Definitions {
     parse_definitions(yaml).expect("definitions")
 }
@@ -140,8 +142,8 @@ properties:
 
 #[test]
 fn a_finding_keeps_the_key_as_the_document_spells_it() {
-    // Bounding and sanitizing belong to whoever shows the key: a clip here
-    // would add a marker the caller did not ask for.
+    // A key within the limit is whole, and sanitizing belongs to whoever shows
+    // it: the escape stays.
     let key = format!("\u{1b}[31m{}", "k".repeat(300));
     let mut found = Vec::new();
     check_params(

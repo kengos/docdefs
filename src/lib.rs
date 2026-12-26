@@ -47,7 +47,9 @@ mod params;
 mod schema;
 pub mod yaml;
 
-pub use checks::{Bound, Counted, Finding, Report, check_definitions, check_params};
+pub use checks::{
+    Bound, Counted, Finding, MAX_FINDING_KEY, Report, check_definitions, check_params,
+};
 pub use definitions::{
     Definitions, EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_ENUM_VALUES,
     MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType, parse_definitions, read_definitions,

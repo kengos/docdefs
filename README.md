@@ -57,7 +57,8 @@ properties:
   an object (a list, a string, or the `null` of an empty document). Check for
   one if you need it.
 - The `key` of a `Finding` is built from the input's own keys, unsanitized.
-  Bound and sanitize it before you show or log it, for example with `Echo`.
+  Sanitize it before you show or log it, for example with `Echo`. It holds at
+  most 1,000 characters; a longer one is cut there and ends with `…`.
 - A key with no value where a list or a mapping belongs is an error; an
   empty one is `[]` or `{}`.
 

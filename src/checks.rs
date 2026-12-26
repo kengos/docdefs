@@ -11,6 +11,7 @@ mod params;
 #[cfg(test)]
 mod tests;
 
+pub use crate::yaml::trail::MAX_FINDING_KEY;
 pub use definitions::check_definitions;
 pub use finding::{Bound, Counted, Finding};
 pub use params::check_params;
