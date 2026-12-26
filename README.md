@@ -17,11 +17,11 @@ definitions. It does no drawing, no I/O and no network access.
 
 ```toml
 [dependencies]
-docdefs = "0.1"
+docdefs = "0.1.2"
 ```
 
 ```rust
-use docdefs::{check_params, parse_definitions, parse_params};
+use docdefs::{check_params_within, parse_definitions, parse_params};
 
 fn main() -> Result<(), docdefs::Error> {
     let definitions = parse_definitions(
@@ -40,10 +40,13 @@ properties:
 
     let params = parse_params(r#"{ "order": { "total": -1 } }"#)?;
     let mut findings = Vec::new();
-    check_params(&definitions, &params, &mut |finding| findings.push(finding));
+    // At most 100 findings; the rest are counted.
+    let checked =
+        check_params_within(&definitions, &params, 100, &mut |finding| findings.push(finding));
 
     // `order.code` is missing, and `order.total` is below its minimum.
     assert_eq!(findings.len(), 2);
+    assert_eq!(checked.unreported, 0);
     Ok(())
 }
 ```
@@ -53,11 +56,14 @@ properties:
 - A document that can be read but does not fit is reported as `Finding`s,
   which are data: your program decides which are errors and how to word them.
 - An error for a NaN or an infinite number names the document but not the place.
-- `check_params` reports nothing when the outermost value of the params is not
-  an object (a list, a string, or the `null` of an empty document). Check for
-  one if you need it.
+- `check_params_within` reports the first findings, up to the number you give,
+  and counts the others in `Checked::unreported`.
+- It reports nothing, and counts nothing, when the outermost value of the params
+  is not an object (a list, a string, or the `null` of an empty document). Check
+  for one if you need it.
 - The `key` of a `Finding` is built from the input's own keys, unsanitized.
-  Bound and sanitize it before you show or log it, for example with `Echo`.
+  Sanitize it before you show or log it, for example with `Echo`. A key of more
+  than 1,000 characters is cut to its first 1,000, followed by `…`.
 - A key with no value where a list or a mapping belongs is an error; an
   empty one is `[]` or `{}`.
 
@@ -78,9 +84,11 @@ turned into a type, the reader refuses:
 - NaN, infinite numbers and numbers too large for a 64-bit float,
 - local YAML tags (`!name`).
 
-Definitions have limits of their own: 16 levels, 4,096 schema nodes and 256
-values in one `enum`. A quotation of the input inside an error is cut to a
-fixed length and holds no control or bidirectional characters.
+Definitions have limits of their own: 16 levels, 4,096 schema nodes, 256
+values in one `enum` and 1,000 characters in a key path (`order.lines.name`: the
+names joined with `.`; the `items` of an array adds nothing). A quotation of the
+input inside an error is cut to a fixed length and holds no control or
+bidirectional characters.
 
 Reading takes many times the input's size in memory. If memory is tight,
 refuse input well below 16 MiB before calling this crate.

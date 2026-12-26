@@ -1,5 +1,5 @@
 //! Structural checks over a definitions schema: the root must be an
-//! object, nesting/node/enum caps hold, and structural keys sit on the right
+//! object, nesting/node/key-path/enum caps hold, and structural keys sit on the right
 //! base types (serde can't express those conditionals).
 //!
 //! The nesting cap is the one check made BEFORE the typed parse, on the
@@ -9,7 +9,9 @@
 //! an error. The rest run after it, over the parsed [`Definitions`].
 
 use super::Definitions;
-use super::schema::{MAX_ENUM_VALUES, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType};
+use super::schema::{
+    MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType,
+};
 use crate::echo::Echo;
 use crate::error::Error;
 use crate::yaml::Value;
@@ -21,6 +23,10 @@ use std::collections::BTreeMap;
 struct Walk<'a> {
     nodes: usize,
     trail: Trail<'a>,
+    /// The characters of the key path at the node, `None` above the first
+    /// name. The trail also holds `properties` and `items`, which the key
+    /// path leaves out.
+    key_path: Option<usize>,
 }
 
 /// Checks the parsed definitions' shape; any violation is a located
@@ -94,9 +100,13 @@ fn check_properties<'a>(
 ) -> Result<(), Error> {
     walk.trail.push_key("properties");
     for (name, schema) in properties {
+        let above = walk.key_path;
+        // A `.` joins a name to the ones above it, empty ones included.
+        walk.key_path = Some(above.map_or(0, |len| len + 1) + name.chars().count());
         walk.trail.push_key(name);
         check_node(walk, schema)?;
         walk.trail.pop();
+        walk.key_path = above;
     }
     walk.trail.pop();
     Ok(())
@@ -108,6 +118,12 @@ fn check_node<'a>(walk: &mut Walk<'a>, schema: &'a Schema) -> Result<(), Error> 
         return Err(err(
             &walk.trail,
             &format!("definitions declare more than {MAX_SCHEMA_NODES} schema nodes"),
+        ));
+    }
+    if walk.key_path.is_some_and(|len| len > MAX_KEY_PATH) {
+        return Err(err(
+            &walk.trail,
+            &format!("a key path is longer than {MAX_KEY_PATH} characters"),
         ));
     }
     check_enum_entries(&walk.trail, schema)?;

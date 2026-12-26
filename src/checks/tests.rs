@@ -1,21 +1,14 @@
 //! The checks through their two entry points, the findings compared whole
-//! and in order, and the one helper branch neither can reach (a `null` never
-//! gets to `json_type`: the blank skip catches it first).
+//! and in order.
+#![allow(deprecated)] // `check_params`, which reports what these tests list.
 
-use super::{Bound, Counted, Finding, check_definitions, check_params, json_type};
+use super::{Bound, Counted, Finding, check_definitions, check_params};
 use crate::definitions::{Definitions, FieldType, SchemaType};
 use crate::parse_definitions;
 use serde_json::json;
 
-#[test]
-fn json_type_names_every_value_kind() {
-    assert_eq!(json_type(&serde_json::Value::Null), "null");
-    assert_eq!(json_type(&json!(true)), "boolean");
-    assert_eq!(json_type(&json!(1.5)), "number");
-    assert_eq!(json_type(&json!("s")), "string");
-    assert_eq!(json_type(&json!([1])), "array");
-    assert_eq!(json_type(&json!({})), "object");
-}
+mod key_length;
+mod within;
 
 fn definitions(yaml: &str) -> Definitions {
     parse_definitions(yaml).expect("definitions")
@@ -151,8 +144,8 @@ properties:
 
 #[test]
 fn a_finding_keeps_the_key_as_the_document_spells_it() {
-    // Bounding and sanitizing belong to whoever shows the key: a clip here
-    // would add a marker the caller did not ask for.
+    // A key within the limit is whole, and sanitizing belongs to whoever shows
+    // it: the escape stays.
     let key = format!("\u{1b}[31m{}", "k".repeat(300));
     let mut found = Vec::new();
     check_params(

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.2
+
+- `check_params_within` checks params and reports at most the number of findings
+  you give. `Checked::unreported` is the count of the others.
+- `check_params` is deprecated: use `check_params_within`.
+- The `key` of a `Finding` of more than 1,000 characters (`MAX_FINDING_KEY`) is
+  cut to its first 1,000, followed by `…`.
+- A key that `required` lists twice is reported once when it is missing. It was
+  reported twice.
+- `parse_definitions` and `read_definitions` refuse definitions with a key path
+  (`order.lines.name`) longer than 1,000 characters (`MAX_KEY_PATH`).
+
 ## 0.1.1
 
 - What a document holds in all has limits: 4,000,000 keys, values, lists and

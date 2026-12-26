@@ -4,8 +4,12 @@
 //!
 //! Pushing a borrowed segment costs the same for a key of any length, and the
 //! string is built once, on the error path, in the spelling the walks always
-//! reported (`a.b[3].c`). The two spellings differ only in a path whose first
-//! key is empty ([`Trail::spell_every_key`]).
+//! reported (`a.b[3].c`). A [`Finding`](crate::Finding) has a spelling of its
+//! own ([`Trail::spell_every_key`]).
+
+/// The most characters of a key a [`Finding`](crate::Finding) spells. A longer
+/// key is cut there and followed by `…`, which is not counted.
+pub const MAX_FINDING_KEY: usize = 1000;
 
 /// One step from a node to its child: a mapping key, or a sequence index.
 #[derive(Clone, Copy)]
@@ -47,33 +51,63 @@ impl<'a> Trail<'a> {
     /// unless nothing is spelled yet, so a root key and an empty key read as
     /// they always have.
     pub fn spell_to(&self, depth: usize) -> String {
-        spell(&self.segments[..depth], |_, spelled| !spelled.is_empty())
+        spell(&self.segments[..depth], usize::MAX, |_, spelled| {
+            !spelled.is_empty()
+        })
     }
 
     /// The whole path, with a `.` before every key but the first segment's:
     /// `.a` is the key `a` inside an empty key. This is how a
-    /// [`Finding`](crate::Finding) spells its key.
+    /// [`Finding`](crate::Finding) spells its key, cut to [`MAX_FINDING_KEY`].
     pub(crate) fn spell_every_key(&self) -> String {
-        spell(&self.segments, |position, _| position > 0)
+        spell(&self.segments, MAX_FINDING_KEY, |position, _| position > 0)
     }
 }
 
-/// Spells `segments`. `dotted` says whether a key takes a `.` before it, from
-/// its position and what is spelled so far.
-fn spell(segments: &[Segment<'_>], dotted: impl Fn(usize, &str) -> bool) -> String {
-    let mut out = String::new();
+/// Spells `segments`, up to `limit` characters. `dotted` says whether a key
+/// takes a `.` before it, from its position and what is spelled so far.
+fn spell(segments: &[Segment<'_>], limit: usize, dotted: impl Fn(usize, &str) -> bool) -> String {
+    let mut spelling = Spelling {
+        text: String::new(),
+        room: limit,
+    };
     for (position, segment) in segments.iter().enumerate() {
-        match segment {
+        let whole = match segment {
             Segment::Key(key) => {
-                if dotted(position, &out) {
-                    out.push('.');
-                }
-                out.push_str(key);
+                (!dotted(position, &spelling.text) || spelling.push(".")) && spelling.push(key)
             }
-            Segment::Index(i) => out.push_str(&format!("[{i}]")),
+            Segment::Index(i) => spelling.push(&format!("[{i}]")),
+        };
+        if !whole {
+            break;
         }
     }
-    out
+    spelling.text
+}
+
+/// A path as far as it is spelled, and how many characters it has room for.
+struct Spelling {
+    text: String,
+    room: usize,
+}
+
+impl Spelling {
+    /// Adds `piece` whole, or what fits of it and `…`, and says whether it was
+    /// whole. Nothing is read past the first character that does not fit.
+    fn push(&mut self, piece: &str) -> bool {
+        match piece.char_indices().nth(self.room) {
+            Some((end, _)) => {
+                self.text.push_str(&piece[..end]);
+                self.text.push('…');
+                false
+            }
+            None => {
+                self.text.push_str(piece);
+                self.room -= piece.chars().count();
+                true
+            }
+        }
+    }
 }
 
 #[cfg(test)]
