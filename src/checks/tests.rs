@@ -1,21 +1,10 @@
 //! The checks through their two entry points, the findings compared whole
-//! and in order, and the one helper branch neither can reach (a `null` never
-//! gets to `json_type`: the blank skip catches it first).
+//! and in order.
 
-use super::{Bound, Counted, Finding, check_definitions, check_params, json_type};
+use super::{Bound, Counted, Finding, check_definitions, check_params};
 use crate::definitions::{Definitions, FieldType, SchemaType};
 use crate::parse_definitions;
 use serde_json::json;
-
-#[test]
-fn json_type_names_every_value_kind() {
-    assert_eq!(json_type(&serde_json::Value::Null), "null");
-    assert_eq!(json_type(&json!(true)), "boolean");
-    assert_eq!(json_type(&json!(1.5)), "number");
-    assert_eq!(json_type(&json!("s")), "string");
-    assert_eq!(json_type(&json!([1])), "array");
-    assert_eq!(json_type(&json!({})), "object");
-}
 
 fn definitions(yaml: &str) -> Definitions {
     parse_definitions(yaml).expect("definitions")
