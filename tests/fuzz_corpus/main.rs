@@ -5,10 +5,15 @@
 //! is where a crash the fuzzer finds becomes a regression test: put the input
 //! into `fuzz/corpus/<target>/` and it is replayed from then on.
 //!
-//! The bar is "does not panic". Every entry point returns a `Result`, so a
-//! seed being REFUSED is a pass.
+//! The bar is "does not panic", and for the checks that the findings within a
+//! limit are the first of all of them, with the rest counted. A reader returns
+//! a `Result`, so a seed being REFUSED is a pass.
 
-use docdefs::{check_definitions, check_params, parse_definitions, parse_params, resolve_path};
+#[allow(deprecated)] // `check_params`, which reports every finding.
+use docdefs::check_params;
+use docdefs::{
+    check_definitions, check_params_within, parse_definitions, parse_params, resolve_path,
+};
 
 /// Every seed committed for one fuzz target, as text. The targets skip a
 /// non-UTF-8 input, so this does too.
@@ -46,13 +51,14 @@ fn every_definitions_seed_parses_or_is_refused() {
         .collect();
     for defs in &read {
         check_definitions(defs, &mut |_| ());
-        check_params(defs, &serde_json::json!({}), &mut |_| ());
+        let _ = check_params_within(defs, &serde_json::json!({}), 10, &mut |_| ());
     }
     assert!(read.len() >= 2, "{} definitions seeds parse", read.len());
 }
 
 /// A seed is a schema, a line `---`, and the params to check against it.
 #[test]
+#[allow(deprecated)]
 fn every_check_seed_is_checked_or_refused() {
     let mut read = 0;
     let mut kinds = std::collections::HashSet::new();
@@ -62,12 +68,21 @@ fn every_check_seed_is_checked_or_refused() {
             && let Ok(params) = parse_params(params)
         {
             read += 1;
-            check_params(&defs, &params, &mut |finding| {
-                kinds.insert(std::mem::discriminant(&finding));
-            });
+            let mut all = Vec::new();
+            check_params(&defs, &params, &mut |finding| all.push(finding));
+            kinds.extend(all.iter().map(std::mem::discriminant));
+            for keep in 0..=all.len() + 1 {
+                let mut first = Vec::new();
+                let checked = check_params_within(&defs, &params, keep, &mut |finding| {
+                    first.push(finding);
+                });
+                let reported = keep.min(all.len());
+                assert_eq!(first, all[..reported], "keep {keep}");
+                assert_eq!(checked.unreported, (all.len() - reported) as u64);
+            }
         }
     }
     assert!(read >= 3, "{read} check seeds parse");
-    // Every kind of finding `check_params` makes.
+    // Every kind of finding the check of params makes.
     assert_eq!(kinds.len(), 6);
 }

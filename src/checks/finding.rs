@@ -17,8 +17,7 @@ use crate::definitions::{FieldType, SchemaType};
 /// control characters. Sanitize it before it reaches a screen or a log, for
 /// example with [`Echo`](crate::Echo). A key of more than
 /// [`MAX_FINDING_KEY`](crate::MAX_FINDING_KEY) characters is cut there and ends
-/// with `…`. `format` is always
-/// one of the known formats.
+/// with `…`. `format` is always one of the known formats.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Finding {
     /// A known semantic `format` on a base type it does not apply to.

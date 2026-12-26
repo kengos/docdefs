@@ -1,4 +1,4 @@
-//! The one helper branch `check_params` cannot reach: a `null` never gets to
+//! The one helper branch `check_params_within` cannot reach: a `null` never gets to
 //! `json_type`, because the blank skip catches it first.
 
 use super::json_type;

@@ -3,7 +3,7 @@
 //!
 //! - [`parse_definitions`] and [`parse_params`] read the two documents, from
 //!   YAML or JSON.
-//! - [`check_definitions`] and [`check_params`] report what is wrong with a
+//! - [`check_definitions`] and [`check_params_within`] report what is wrong with a
 //!   schema, or with params against it, as typed [`Finding`]s. They word
 //!   nothing: how a finding is shown is the caller's.
 //! - [`yaml`] is the reader underneath: YAML (and JSON) from an untrusted
@@ -14,7 +14,7 @@
 //!   through it.
 //!
 //! ```
-//! use docdefs::{Finding, check_params, parse_definitions, parse_params};
+//! use docdefs::{Finding, check_params_within, parse_definitions, parse_params};
 //!
 //! let defs = parse_definitions(
 //!     "type: object\nrequired: [code]\nproperties:\n  code: { type: string }\n",
@@ -22,7 +22,9 @@
 //! let params = parse_params(r#"{ "cod": "A-1" }"#)?;
 //!
 //! let mut found = Vec::new();
-//! check_params(&defs, &params, &mut |finding| found.push(finding));
+//! // At most 100 findings; the rest are counted.
+//! let checked = check_params_within(&defs, &params, 100, &mut |finding| found.push(finding));
+//! assert_eq!(checked.unreported, 0);
 //! assert_eq!(
 //!     found,
 //!     [
@@ -47,8 +49,11 @@ mod params;
 mod schema;
 pub mod yaml;
 
+#[allow(deprecated)]
+pub use checks::check_params;
 pub use checks::{
-    Bound, Counted, Finding, MAX_FINDING_KEY, Report, check_definitions, check_params,
+    Bound, Checked, Counted, Finding, MAX_FINDING_KEY, Report, check_definitions,
+    check_params_within,
 };
 pub use definitions::{
     Definitions, EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_ENUM_VALUES,

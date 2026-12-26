@@ -9,6 +9,6 @@ fuzz_target!(|data: &[u8]| {
         && let Ok(defs) = docdefs::parse_definitions(text)
     {
         docdefs::check_definitions(&defs, &mut |_| ());
-        docdefs::check_params(&defs, &serde_json::json!({}), &mut |_| ());
+        let _ = docdefs::check_params_within(&defs, &serde_json::json!({}), 10, &mut |_| ());
     }
 });
