@@ -1,8 +1,8 @@
 //! The length a finding's key is cut to, in characters, through the two entry
 //! points.
 
-use super::{definitions, params_findings};
-use crate::{Finding, SchemaType, check_definitions};
+use super::params_findings;
+use crate::{Definitions, Finding, SchemaType, check_definitions};
 use serde_json::json;
 
 const NOTHING_DECLARED: &str = "type: object\nproperties: {}\n";
@@ -85,10 +85,12 @@ fn an_index_is_cut_like_a_key() {
 
 #[test]
 fn the_definitions_check_cuts_its_keys_too() {
-    let defs = definitions(&format!(
+    // Read with `serde`: `parse_definitions` refuses a path this long.
+    let defs: Definitions = crate::yaml::from_str(&format!(
         "type: object\nproperties:\n  {}: {{ type: string, format: currency }}\n",
         "k".repeat(1001)
-    ));
+    ))
+    .expect("definitions");
     let mut found = Vec::new();
     check_definitions(&defs, &mut |finding| found.push(finding));
     assert_eq!(

@@ -9,6 +9,8 @@
   cut to its first 1,000, followed by `…`.
 - A key that `required` lists twice is reported once when it is missing. It was
   reported twice.
+- `parse_definitions` and `read_definitions` refuse definitions with a key path
+  (`order.lines.name`) longer than 1,000 characters (`MAX_KEY_PATH`).
 
 ## 0.1.1
 

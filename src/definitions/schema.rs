@@ -14,6 +14,9 @@ pub const MAX_SCHEMA_DEPTH: usize = 16;
 pub const MAX_SCHEMA_NODES: usize = 4096;
 /// Longest `enum` list a single schema node may declare.
 pub const MAX_ENUM_VALUES: usize = 256;
+/// Longest key path (`order.lines.name`) of a definitions schema, in
+/// characters: the names joined with `.`. The `items` of an array adds nothing.
+pub const MAX_KEY_PATH: usize = 1000;
 
 /// One schema node: a params value's declared shape plus the authoring
 /// metadata the Designer/AI read (title, example, display formats).

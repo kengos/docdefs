@@ -33,6 +33,13 @@ line: 3
 column: 7
 message: properties.name: a mapping is needed here, but there is no value (an empty mapping is `{}`) at line 3, column 7
 
+## definitions-key-path-too-long.yml
+located definitions
+path: properties.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk…
+line: 0
+column: 0
+message: a key path is longer than 1000 characters
+
 ## definitions-local-tag.yml
 located definitions
 path: properties.name

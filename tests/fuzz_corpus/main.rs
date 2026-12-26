@@ -5,15 +5,17 @@
 //! is where a crash the fuzzer finds becomes a regression test: put the input
 //! into `fuzz/corpus/<target>/` and it is replayed from then on.
 //!
-//! The bar is "does not panic", and for the checks that the findings within a
+//! The bar is "does not panic"; for definitions that are read, that no key
+//! path is over its length; and for the checks, that the findings within a
 //! limit are the first of all of them, with the rest counted. A reader returns
 //! a `Result`, so a seed being REFUSED is a pass.
 
 #[allow(deprecated)] // `check_params`, which reports every finding.
 use docdefs::check_params;
 use docdefs::{
-    check_definitions, check_params_within, parse_definitions, parse_params, resolve_path,
+    Schema, check_definitions, check_params_within, parse_definitions, parse_params, resolve_path,
 };
+use std::collections::BTreeMap;
 
 /// Every seed committed for one fuzz target, as text. The targets skip a
 /// non-UTF-8 input, so this does too.
@@ -50,10 +52,26 @@ fn every_definitions_seed_parses_or_is_refused() {
         .filter_map(|text| parse_definitions(text).ok())
         .collect();
     for defs in &read {
+        key_paths_are_bounded(&defs.properties, None);
         check_definitions(defs, &mut |_| ());
         let _ = check_params_within(defs, &serde_json::json!({}), 10, &mut |_| ());
     }
     assert!(read.len() >= 2, "{} definitions seeds parse", read.len());
+}
+
+/// Every key path of definitions that were read holds at most 1,000
+/// characters, spelled as a finding's key: names joined with `.`, `items`
+/// left out.
+fn key_paths_are_bounded(properties: &BTreeMap<String, Schema>, above: Option<usize>) {
+    for (name, mut schema) in properties {
+        let length = above.map_or(0, |length| length + 1) + name.chars().count();
+        assert!(length <= 1000, "a key path of {length} characters");
+        loop {
+            key_paths_are_bounded(&schema.properties, Some(length));
+            let Some(items) = &schema.items else { break };
+            schema = items;
+        }
+    }
 }
 
 /// A seed is a schema, a line `---`, and the params to check against it.

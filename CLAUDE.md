@@ -9,7 +9,7 @@ One crate that reads and checks `definitions.yml` and `params.json`. Every
 | --- | --- |
 | `src/yaml.rs`, `src/yaml/` | the YAML/JSON reader and writer; the only code that calls serde-saphyr (clippy.toml enforces it) |
 | `src/error.rs` | `Error`, and the two steps every read takes |
-| `src/definitions.rs`, `src/definitions/` | the wire types, `parse_definitions`, the depth and node caps |
+| `src/definitions.rs`, `src/definitions/` | the wire types, `parse_definitions`, the depth, node, key-path and `enum` caps |
 | `src/params.rs` | `parse_params`, `resolve_path`, `is_blank` |
 | `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params_within`, `Finding` |
 | `src/echo.rs` | `Echo`: bounded, sanitized quotation of input |

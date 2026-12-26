@@ -84,9 +84,11 @@ turned into a type, the reader refuses:
 - NaN, infinite numbers and numbers too large for a 64-bit float,
 - local YAML tags (`!name`).
 
-Definitions have limits of their own: 16 levels, 4,096 schema nodes and 256
-values in one `enum`. A quotation of the input inside an error is cut to a
-fixed length and holds no control or bidirectional characters.
+Definitions have limits of their own: 16 levels, 4,096 schema nodes, 256
+values in one `enum` and 1,000 characters in a key path (`order.lines.name`: the
+names joined with `.`; the `items` of an array adds nothing). A quotation of the
+input inside an error is cut to a fixed length and holds no control or
+bidirectional characters.
 
 Reading takes many times the input's size in memory. If memory is tight,
 refuse input well below 16 MiB before calling this crate.
