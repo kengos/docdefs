@@ -22,8 +22,8 @@ mod shape;
 mod tests;
 
 pub use schema::{
-    EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_ENUM_VALUES, MAX_KEY_PATH,
-    MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType,
+    EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES,
+    MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType,
 };
 
 /// Top-level definitions document: the root object schema. Unknown keys
@@ -35,9 +35,10 @@ pub use schema::{
 #[cfg_attr(
     doc,
     doc = "\nRead a document with [`parse_definitions`]. The limits on its depth, its \
-           number of schema nodes, the length of its key paths and the values of an \
-           `enum` ([`MAX_SCHEMA_DEPTH`], [`MAX_SCHEMA_NODES`], [`MAX_KEY_PATH`], \
-           [`MAX_ENUM_VALUES`]) are checked there, not by this type's `Deserialize`: \
+           number of schema nodes, the length of its key paths, the values of an \
+           `enum` and the formats of a `displayFormats` ([`MAX_SCHEMA_DEPTH`], \
+           [`MAX_SCHEMA_NODES`], [`MAX_KEY_PATH`], [`MAX_ENUM_VALUES`], \
+           [`MAX_DISPLAY_FORMATS`]) are checked there, not by this type's `Deserialize`: \
            a `Definitions` read with `serde` directly has none of them, nor the checks \
            that the root is `type: object` and that each key sits on a type it applies to."
 )]

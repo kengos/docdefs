@@ -11,6 +11,8 @@
   reported twice.
 - `parse_definitions` and `read_definitions` refuse definitions with a key path
   (`order.lines.name`) longer than 1,000 characters (`MAX_KEY_PATH`).
+- `parse_definitions` and `read_definitions` refuse more than 256
+  `displayFormats` in one field (`MAX_DISPLAY_FORMATS`).
 
 ## 0.1.1
 

@@ -6,9 +6,10 @@
 //! into `fuzz/corpus/<target>/` and it is replayed from then on.
 //!
 //! The bar is "does not panic"; for definitions that are read, that no key
-//! path is over its length; and for the checks, that the findings within a
-//! limit are the first of all of them, with the rest counted. A reader returns
-//! a `Result`, so a seed being REFUSED is a pass.
+//! path is over its length and no `displayFormats` over its number; and for the
+//! checks, that the findings within a limit are the first of all of them, with
+//! the rest counted. A reader returns a `Result`, so a seed being REFUSED is a
+//! pass.
 
 #[allow(deprecated)] // `check_params`, which reports every finding.
 use docdefs::check_params;
@@ -52,7 +53,7 @@ fn every_definitions_seed_parses_or_is_refused() {
         .filter_map(|text| parse_definitions(text).ok())
         .collect();
     for defs in &read {
-        key_paths_are_bounded(&defs.properties, None);
+        limits_hold(&defs.properties, None);
         check_definitions(defs, &mut |_| ());
         let _ = check_params_within(defs, &serde_json::json!({}), 10, &mut |_| ());
     }
@@ -61,13 +62,15 @@ fn every_definitions_seed_parses_or_is_refused() {
 
 /// Every key path of definitions that were read holds at most 1,000
 /// characters, spelled as a finding's key: names joined with `.`, `items`
-/// left out.
-fn key_paths_are_bounded(properties: &BTreeMap<String, Schema>, above: Option<usize>) {
+/// left out. Every field lists at most 256 `displayFormats`.
+fn limits_hold(properties: &BTreeMap<String, Schema>, above: Option<usize>) {
     for (name, mut schema) in properties {
         let length = above.map_or(0, |length| length + 1) + name.chars().count();
         assert!(length <= 1000, "a key path of {length} characters");
         loop {
-            key_paths_are_bounded(&schema.properties, Some(length));
+            let formats = schema.display_formats.len();
+            assert!(formats <= 256, "{formats} display formats");
+            limits_hold(&schema.properties, Some(length));
             let Some(items) = &schema.items else { break };
             schema = items;
         }

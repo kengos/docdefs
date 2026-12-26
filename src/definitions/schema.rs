@@ -14,6 +14,8 @@ pub const MAX_SCHEMA_DEPTH: usize = 16;
 pub const MAX_SCHEMA_NODES: usize = 4096;
 /// Longest `enum` list a single schema node may declare.
 pub const MAX_ENUM_VALUES: usize = 256;
+/// Longest `displayFormats` list a single schema node may declare.
+pub const MAX_DISPLAY_FORMATS: usize = 256;
 /// Longest key path (`order.lines.name`) of a definitions schema, in
 /// characters: the names joined with `.`. The `items` of an array adds nothing.
 pub const MAX_KEY_PATH: usize = 1000;
@@ -97,7 +99,8 @@ pub struct Schema {
     /// picks nothing) — distinct from the data-semantic `format`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_format: Option<String>,
-    /// Declared display variants (the GUI format selector).
+    /// Declared display variants (the GUI format selector), capped at
+    /// [`MAX_DISPLAY_FORMATS`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub display_formats: Vec<FormatVariant>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

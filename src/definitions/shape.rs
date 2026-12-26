@@ -1,6 +1,6 @@
 //! Structural checks over a definitions schema: the root must be an
-//! object, nesting/node/key-path/enum caps hold, and structural keys sit on the right
-//! base types (serde can't express those conditionals).
+//! object, nesting/node/key-path/`enum`/`displayFormats` caps hold, and
+//! structural keys sit on the right base types (serde can't express those conditionals).
 //!
 //! The nesting cap is the one check made BEFORE the typed parse, on the
 //! pass-1 tree ([`check_depth`]): a `Schema` nests through `properties`
@@ -10,7 +10,8 @@
 
 use super::Definitions;
 use super::schema::{
-    MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType,
+    MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema,
+    SchemaType,
 };
 use crate::echo::Echo;
 use crate::error::Error;
@@ -127,6 +128,12 @@ fn check_node<'a>(walk: &mut Walk<'a>, schema: &'a Schema) -> Result<(), Error> 
         ));
     }
     check_enum_entries(&walk.trail, schema)?;
+    if schema.display_formats.len() > MAX_DISPLAY_FORMATS {
+        return Err(err(
+            &walk.trail,
+            &format!("`displayFormats` lists more than {MAX_DISPLAY_FORMATS} formats"),
+        ));
+    }
     let is_object = schema.schema_type == SchemaType::Object;
     let is_array = schema.schema_type == SchemaType::Array;
     if !schema.properties.is_empty() && !is_object {
