@@ -304,3 +304,28 @@ fn a_document_already_read_gives_the_same_definitions() {
         crate::yaml::to_string(&parse_definitions(SAMPLE).expect("parse")).expect("serialize")
     );
 }
+
+#[test]
+fn an_integer_past_64_bits_is_rounded_only_where_a_number_belongs() {
+    let bound = parse_definitions(
+        "type: object\nproperties:\n  n: { type: number, maximum: 18446744073709551616 }\n",
+    )
+    .expect("reads");
+    assert_eq!(
+        bound.properties["n"].maximum,
+        Some(18_446_744_073_709_551_616.0)
+    );
+    for (key, value) in [
+        ("example", "18446744073709551616"),
+        ("enum", "[18446744073709551616]"),
+        ("recommendedStyle", "{ width: 18446744073709551616 }"),
+    ] {
+        let err = parse_definitions(&format!(
+            "type: object\nproperties:\n  n: {{ type: number, {key}: {value} }}\n"
+        ))
+        .expect_err("refused");
+        let Error::Located { path, message, .. } = &err else { panic!("{err:?}") };
+        assert!(path.starts_with(&format!("properties.n.{key}")), "{err:?}");
+        assert!(message.contains("out of range"), "{err:?}");
+    }
+}

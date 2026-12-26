@@ -2,9 +2,10 @@
 # CI runs the same targets (.github/workflows/ci.yml). `make help` lists them.
 #
 #   make verify    everything CI checks
-#   make <gate>    one of them: lint, test, coverage, wasm, deny, package
+#   make <gate>    one of them: lint, test, coverage, wasm, deny, package,
+#                  fuzzcheck, msrv
 #   make mutants   the changed lines, rewritten one at a time (not in verify)
-#   make fuzz      libFuzzer over the two documents (not in verify)
+#   make fuzz      libFuzzer over the documents and the checks (not in verify)
 #   make publish   what the Publish workflow runs; not for use by hand
 #
 # A gate prints one PASS or FAIL line and exits with its own code; the whole
@@ -25,22 +26,24 @@ CARGO_FUZZ_VERSION := 0.13.2
 # The ref `make mutants` compares the working tree with.
 MUTANTS_BASE ?= origin/main
 FUZZ_SECS ?= 60
-FUZZ_TARGET ?= definitions params
+FUZZ_TARGET ?= definitions params check
 
 # Everything cargo downloads and installs stays in one volume.
 CARGO_VOLUME ?= docdefs-cargo
 DOCKER_RUN := docker run --rm -v "$(CURDIR):/repo" -w /repo \
 	-v $(CARGO_VOLUME):/cargo-cache -e CARGO_HOME=/cargo-cache \
 	-e CARGO_TERM_COLOR=never $(RUST_IMAGE) sh -euc
+# The image has no C++ compiler, which libFuzzer's build needs.
+INSTALL_GXX := command -v g++ >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq g++; }
 GATE = MAKE="$(MAKE)" V="$(V)" sh scripts/gate.sh
 
-.PHONY: help verify lint test coverage wasm deny package publish mutants fuzz format lock \
-	_lint _test _coverage _wasm _deny _package _mutants _fuzz
+.PHONY: help verify lint test coverage wasm deny package fuzzcheck msrv publish mutants fuzz format lock \
+	_lint _test _coverage _wasm _deny _package _fuzzcheck _msrv _mutants _fuzz
 
 help: ## List the targets
 	@grep -hE '^[a-z]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | expand -t 12
 
-verify: lint coverage wasm deny package ## Every gate CI runs
+verify: lint coverage wasm deny package fuzzcheck msrv ## Every gate CI runs
 
 lint: ## Line budget, rustfmt, clippy and rustdoc, warnings as errors
 	@$(GATE) lint _lint
@@ -80,6 +83,27 @@ _package:
 	@$(DOCKER_RUN) 'cargo package --list --locked --allow-dirty; \
 		cargo publish --dry-run --locked --allow-dirty'
 
+# The toolchain of the image, not the nightly one that `make fuzz` runs with, so
+# only a change in this repository can break it.
+# The parser must be the version the crate itself is tested with.
+fuzzcheck: ## The fuzz targets compile, with the versions fuzz/Cargo.lock holds
+	@$(GATE) fuzzcheck _fuzzcheck
+_fuzzcheck:
+	@for crate in serde-saphyr granit-parser; do \
+		[ "$$(grep -A1 "^name = \"$$crate\"$$" Cargo.lock)" = "$$(grep -A1 "^name = \"$$crate\"$$" fuzz/Cargo.lock)" ] \
+			|| { echo "fuzzcheck: Cargo.lock and fuzz/Cargo.lock hold different versions of $$crate; run make lock" >&2; exit 1; }; \
+	done
+	@$(DOCKER_RUN) '$(INSTALL_GXX); \
+		cargo check --manifest-path fuzz/Cargo.toml --locked'
+
+# The library alone: its tests are for the toolchain of the image.
+msrv: ## The library compiles with the `rust-version` of Cargo.toml
+	@$(GATE) msrv _msrv
+_msrv:
+	@$(DOCKER_RUN) 'rust=$$(sed -n "s/^rust-version = \"\(.*\)\"$$/\1/p" Cargo.toml); \
+		CARGO_HOME=/usr/local/cargo rustup toolchain install "$$rust" --profile minimal; \
+		cargo "+$$rust" check --lib --all-features --locked'
+
 # --no-verify: cargo builds nothing, so no code of a dependency runs next to
 # the token. The Publish workflow first runs `make package` on the same commit,
 # in a job of its own with no token (.github/workflows/publish.yml).
@@ -117,11 +141,11 @@ _mutants:
 # A crash lands in fuzz/artifacts/<target>/. Copy the input into
 # fuzz/corpus/<target>/, which tests/fuzz_corpus replays in every test run.
 # What libFuzzer finds goes to the volume, not into the repository.
-fuzz: ## libFuzzer over each document (FUZZ_SECS=60 FUZZ_TARGET=<name>)
+fuzz: ## libFuzzer over each target (FUZZ_SECS=60 FUZZ_TARGET=<name>)
 	@$(GATE) fuzz _fuzz 'FUZZ_TARGET=$(FUZZ_TARGET)' 'FUZZ_SECS=$(FUZZ_SECS)'
 _fuzz:
 	@$(DOCKER_RUN) 'export PATH="$$PATH:$$CARGO_HOME/bin"; \
-		command -v g++ >/dev/null 2>&1 || { apt-get update -qq; apt-get install -y -qq g++; }; \
+		$(INSTALL_GXX); \
 		CARGO_HOME=/usr/local/cargo rustup toolchain install nightly --profile minimal; \
 		[ "$$(cargo fuzz --version 2>/dev/null)" = "cargo-fuzz $(CARGO_FUZZ_VERSION)" ] \
 			|| cargo install cargo-fuzz --version $(CARGO_FUZZ_VERSION) --locked; \
@@ -134,5 +158,7 @@ _fuzz:
 format: ## Apply rustfmt
 	@$(DOCKER_RUN) 'cargo fmt'
 
-lock: ## Bring Cargo.lock in line with Cargo.toml (never a version under 7 days old)
-	@$(DOCKER_RUN) 'cargo metadata --format-version 1 > /dev/null'
+lock: ## Bring both Cargo.lock in line with Cargo.toml (never a version under 7 days old)
+	@$(DOCKER_RUN) 'cargo metadata --format-version 1 > /dev/null; \
+		cp Cargo.lock fuzz/Cargo.lock; \
+		cargo metadata --manifest-path fuzz/Cargo.toml --format-version 1 > /dev/null'

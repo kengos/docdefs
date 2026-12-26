@@ -1,6 +1,7 @@
-# Fuzz targets for the two documents this crate reads. A workspace of its own:
-# it needs nightly and libFuzzer, and nothing here is published. `make fuzz`
-# is the only thing that builds it; its Cargo.lock is not committed.
+# Fuzz targets for the two documents this crate reads and the checks over them.
+# A workspace of its own: a run needs nightly and libFuzzer, and nothing here is
+# published. `make fuzz` runs the targets, and `make fuzzcheck` checks that they
+# compile with the versions in its own Cargo.lock.
 [package]
 name = "docdefs-fuzz"
 version = "0.0.0"
@@ -32,6 +33,13 @@ bench = false
 [[bin]]
 name = "params"
 path = "fuzz_targets/params.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check"
+path = "fuzz_targets/check.rs"
 test = false
 doc = false
 bench = false

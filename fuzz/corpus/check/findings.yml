@@ -1,0 +1,16 @@
+type: object
+required: [missing]
+properties:
+  missing: { type: string }
+  mismatch: { type: boolean }
+  short: { type: string, minLength: 3 }
+  many: { type: array, maxItems: 1, items: { type: integer, maximum: 5 } }
+  member: { type: string, enum: [a, { value: b, label: B }] }
+  "": { type: object, properties: { number: { type: number, minimum: 0 } } }
+---
+mismatch: 1
+short: ab
+many: [1, 9]
+member: c
+"": { number: -0.5 }
+unknown: 1

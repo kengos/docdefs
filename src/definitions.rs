@@ -30,6 +30,16 @@ pub use schema::{
 /// are parse errors (like the template wire): a mistyped top-level key is
 /// loud, not a silently dropped dictionary that would flood every binding
 /// with `unknown_data_key`.
+// `cfg_attr(doc, …)`: for the readers of the Rust docs only. A plain doc
+// comment would also go into the JSON Schema's description.
+#[cfg_attr(
+    doc,
+    doc = "\nRead a document with [`parse_definitions`]. The limits on its depth and its \
+           number of schema nodes ([`MAX_SCHEMA_DEPTH`], [`MAX_SCHEMA_NODES`], \
+           [`MAX_ENUM_VALUES`]) are checked there, not by this type's `Deserialize`: \
+           a `Definitions` read with `serde` directly has none of them, nor the checks \
+           that the root is `type: object` and that each key sits on a type it applies to."
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,7 +53,8 @@ pub struct Definitions {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Required top-level keys (present and non-`null` in params).
+    /// Required top-level keys. A key is satisfied by any present,
+    /// non-`null` value, an empty string included.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required: Vec<String>,
     /// The top-level properties: scalar fields, object groups, and array

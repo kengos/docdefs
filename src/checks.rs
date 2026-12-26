@@ -74,6 +74,9 @@ fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Repor
 /// where the schema declares a matching object property, so a hostile
 /// params document cannot drive unbounded recursion: an unknown key is
 /// reported at its top and never entered.
+///
+/// Params whose outermost value is not an object are not checked and report
+/// nothing, so a caller that needs an object checks for one itself.
 pub fn check_params(defs: &Definitions, params: &Value, report: Report<'_>) {
     let Some(object) = params.as_object() else {
         return;

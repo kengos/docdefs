@@ -16,6 +16,7 @@ One crate that reads and checks `definitions.yml` and `params.json`. Every
 | `src/internal.rs` | what `shojiku-core` uses, with no stability promise |
 | `src/schema.rs` | the hand-written `JsonSchema` of `EnumEntry` (`schema` feature) |
 | `tests/parse_positions/` | a golden record of every parse error: path, line, column, text |
+| `tests/definitions_schema/` | the whole JSON Schema of `definitions.yml`, recorded (`schema` feature) |
 | `fuzz/` | libFuzzer targets; `tests/fuzz_corpus` replays their corpus |
 
 ## Rules

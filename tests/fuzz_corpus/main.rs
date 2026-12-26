@@ -1,8 +1,8 @@
 //! The fuzz corpus, replayed through the same public entry points the fuzz
 //! targets call.
 //!
-//! CI does not build `fuzz/` (nightly-only, libFuzzer), so this suite is
-//! where a crash the fuzzer finds becomes a regression test: put the input
+//! CI compiles `fuzz/` but does not run it (that needs nightly), so this suite
+//! is where a crash the fuzzer finds becomes a regression test: put the input
 //! into `fuzz/corpus/<target>/` and it is replayed from then on.
 //!
 //! The bar is "does not panic". Every entry point returns a `Result`, so a
@@ -49,4 +49,25 @@ fn every_definitions_seed_parses_or_is_refused() {
         check_params(defs, &serde_json::json!({}), &mut |_| ());
     }
     assert!(read.len() >= 2, "{} definitions seeds parse", read.len());
+}
+
+/// A seed is a schema, a line `---`, and the params to check against it.
+#[test]
+fn every_check_seed_is_checked_or_refused() {
+    let mut read = 0;
+    let mut kinds = std::collections::HashSet::new();
+    for text in corpus("check") {
+        if let Some((defs, params)) = text.split_once("\n---\n")
+            && let Ok(defs) = parse_definitions(defs)
+            && let Ok(params) = parse_params(params)
+        {
+            read += 1;
+            check_params(&defs, &params, &mut |finding| {
+                kinds.insert(std::mem::discriminant(&finding));
+            });
+        }
+    }
+    assert!(read >= 3, "{read} check seeds parse");
+    // Every kind of finding `check_params` makes.
+    assert_eq!(kinds.len(), 6);
 }

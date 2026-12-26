@@ -1,0 +1,265 @@
+{
+  "$defs": {
+    "EnumEntry": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/LabeledEnumValue"
+        },
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null",
+            "array"
+          ]
+        }
+      ]
+    },
+    "FormatVariant": {
+      "additionalProperties": false,
+      "description": "A named display-format variant a field supports.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "LabeledEnumValue": {
+      "additionalProperties": false,
+      "description": "The labeled `enum` member form: `{ value: shipped, label: 出荷済み }`.",
+      "properties": {
+        "label": {
+          "description": "The words the value displays as. An empty label renders empty.",
+          "type": "string"
+        },
+        "value": {
+          "description": "The params value this entry declares (scalars only)."
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "type": "object"
+    },
+    "Schema": {
+      "additionalProperties": false,
+      "description": "One schema node: a params value's declared shape plus the authoring\nmetadata the Designer/AI read (title, example, display formats).\nUnknown keys are parse errors; unset keys never serialize.",
+      "properties": {
+        "currency": {
+          "description": "The field's own currency code override (`currency` format).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayFormat": {
+          "description": "The field's default DISPLAY variant (applied when the placement\npicks nothing) — distinct from the data-semantic `format`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "displayFormats": {
+          "description": "Declared display variants (the GUI format selector).",
+          "items": {
+            "$ref": "#/$defs/FormatVariant"
+          },
+          "type": "array"
+        },
+        "enum": {
+          "description": "Declared value set (JSON Schema `enum`), capped at\n[`MAX_ENUM_VALUES`]. Each entry is a bare value or a\n[`LabeledEnumValue`] carrying that value's display label.",
+          "items": {
+            "$ref": "#/$defs/EnumEntry"
+          },
+          "type": "array"
+        },
+        "example": {
+          "description": "Designer/AI sample value (OpenAPI `example`)."
+        },
+        "format": {
+          "description": "The data-semantic hint (OpenAPI `format`): an OPEN vocabulary.\nKnown values refine the field type (`date-time`, `date`, `image`\non strings; `currency`, `percentage`, `quantity` on numbers);\nunknown values are generation hints (e.g. `person-name`) and\nleave the base type untouched.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "$ref": "#/$defs/Schema",
+          "description": "The element schema (arrays only)."
+        },
+        "maxItems": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "maxLength": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "maximum": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "minItems": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "minLength": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "minimum": {
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "description": "The field's blank-form default: drawn verbatim when a binding to\nit resolves to an absent/`null`/`\"\"` value.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "precision": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "properties": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Schema"
+          },
+          "description": "Child schemas (objects only). Iteration order is sorted; display\norder is the GUI's own (order-preserving) parse, not the engine's.",
+          "type": "object"
+        },
+        "recommendedStyle": true,
+        "required": {
+          "description": "Required child keys (objects only). A key is satisfied by any\npresent, non-`null` value, an empty string included.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "$ref": "#/$defs/SchemaType"
+        },
+        "unit": {
+          "description": "Semantic unit key (`item`, …); display words live in the locale\nlayer, never here.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "SchemaType": {
+      "description": "The JSON-Schema base types the engine understands.",
+      "enum": [
+        "string",
+        "number",
+        "integer",
+        "boolean",
+        "object",
+        "array"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Top-level definitions document: the root object schema. Unknown keys\nare parse errors (like the template wire): a mistyped top-level key is\nloud, not a silently dropped dictionary that would flood every binding\nwith `unknown_data_key`.",
+  "properties": {
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "properties": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Schema"
+      },
+      "description": "The top-level properties: scalar fields, object groups, and array\n(table/repeat/list) sources — binding keys are the dotted paths.",
+      "type": "object"
+    },
+    "required": {
+      "description": "Required top-level keys. A key is satisfied by any present,\nnon-`null` value, an empty string included.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "type": {
+      "$ref": "#/$defs/SchemaType",
+      "description": "Must be `object` — checked after parse so the error names the key."
+    },
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "type"
+  ],
+  "title": "Definitions",
+  "type": "object"
+}

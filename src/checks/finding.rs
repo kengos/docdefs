@@ -1,12 +1,8 @@
 //! What the checks of definitions and params find, as data.
 //!
-//! The `key` of a finding (and the `format` of [`Finding::FormatIgnored`]) is
-//! text of the document exactly as it was written: unbounded, and possibly
-//! holding control characters. Whoever shows it to a person has to bound and
-//! sanitize it first, for example with [`Echo`](crate::Echo). It is not
-//! sanitized here because the bound belongs to the surface that shows it. No
-//! finding holds a params string value: a value is named by its type, its
-//! length or its number.
+//! The text of the document in a finding is not sanitized here, because the
+//! bound belongs to the surface that shows it. No finding holds a params
+//! string value: a value is named by its type, its length or its number.
 
 use crate::definitions::{FieldType, SchemaType};
 
@@ -16,6 +12,11 @@ use crate::definitions::{FieldType, SchemaType};
 ///
 /// In the two range findings, `bound` says which declared limit was broken and
 /// `limit` is its value.
+///
+/// `key` is built from the keys of the document, unsanitized: of any length
+/// and with any control characters. Bound and sanitize it before it reaches a
+/// screen or a log, for example with [`Echo`](crate::Echo). `format` is always
+/// one of the known formats.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Finding {
     /// A known semantic `format` on a base type it does not apply to.

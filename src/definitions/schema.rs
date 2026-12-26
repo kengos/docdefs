@@ -43,6 +43,7 @@ pub struct Schema {
         deserialize_with = "written",
         skip_serializing_if = "Option::is_none"
     )]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<EnumEntry>"))]
     pub enum_values: Option<Vec<EnumEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u64>,
@@ -57,7 +58,7 @@ pub struct Schema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_items: Option<u64>,
     /// Required child keys (objects only). A key is satisfied by any
-    /// present, non-`null` value — an empty string is `minLength`'s job.
+    /// present, non-`null` value, an empty string included.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required: Vec<String>,
     /// Child schemas (objects only). Iteration order is sorted; display
@@ -70,6 +71,7 @@ pub struct Schema {
         deserialize_with = "written",
         skip_serializing_if = "Option::is_none"
     )]
+    #[cfg_attr(feature = "schema", schemars(with = "Schema"))]
     pub items: Option<Box<Schema>>,
     /// The field's own currency code override (`currency` format).
     #[serde(default, skip_serializing_if = "Option::is_none")]
