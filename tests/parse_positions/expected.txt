@@ -33,6 +33,13 @@ line: 3
 column: 7
 message: properties.name: a mapping is needed here, but there is no value (an empty mapping is `{}`) at line 3, column 7
 
+## definitions-key-path-too-long.yml
+located definitions
+path: properties.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk…
+line: 0
+column: 0
+message: a key path is longer than 1000 characters
+
 ## definitions-local-tag.yml
 located definitions
 path: properties.name
@@ -74,6 +81,13 @@ non-finite definitions
 ## definitions-syntax-bad-indent.yml
 parse
 message: while parsing a block mapping, did not find expected key at line 5, column 4
+
+## definitions-too-many-display-formats.yml
+located definitions
+path: properties.total
+line: 0
+column: 0
+message: `displayFormats` lists more than 256 formats
 
 ## definitions-unknown-property-key.yml
 located definitions

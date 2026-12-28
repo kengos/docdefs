@@ -1,0 +1,55 @@
+//! The check of a definitions schema on its own: declarations that have no
+//! effect.
+
+use super::{Finding, Report};
+use crate::definitions::{Definitions, FieldType, Schema};
+use crate::yaml::trail::Trail;
+
+/// Checks what a definitions schema declares, on its own: one finding per
+/// leaf whose KNOWN semantic `format` sits on a base type it does not apply
+/// to (`format: currency` on a string, …), and one per leaf whose `enum`
+/// labels its field type cannot show. Unknown format values are generation
+/// hints and stay silent.
+pub fn check_definitions(defs: &Definitions, report: Report<'_>) {
+    let mut trail = Trail::default();
+    for (name, schema) in &defs.properties {
+        trail.push_key(name);
+        definitions_node(&mut trail, schema, report);
+        trail.pop();
+    }
+}
+
+fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Report<'_>) {
+    let (field_type, ignored) = schema.mapped();
+    if ignored {
+        report(Finding::FormatIgnored {
+            key: trail.spell_every_key(),
+            format: schema.format.clone().unwrap_or_default(),
+            schema_type: schema.schema_type,
+        });
+    }
+    // Labels are display words for a plain text value; every other field
+    // type is shown through a format of its own (a date pattern, a currency
+    // variant), which has no place to put them. Report rather than drop
+    // silently — an authored label that never appears is a standing lie.
+    let labeled = schema
+        .enum_values
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .any(|entry| entry.label().is_some());
+    if labeled && field_type != FieldType::String {
+        report(Finding::EnumLabelsIgnored {
+            key: trail.spell_every_key(),
+            field_type,
+        });
+    }
+    for (name, child) in &schema.properties {
+        trail.push_key(name);
+        definitions_node(trail, child, report);
+        trail.pop();
+    }
+    if let Some(items) = &schema.items {
+        definitions_node(trail, items, report);
+    }
+}

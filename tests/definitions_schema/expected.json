@@ -78,7 +78,7 @@
           ]
         },
         "displayFormats": {
-          "description": "Declared display variants (the GUI format selector).",
+          "description": "Declared display variants (the GUI format selector), capped at\n[`MAX_DISPLAY_FORMATS`].",
           "items": {
             "$ref": "#/$defs/FormatVariant"
           },

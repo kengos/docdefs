@@ -20,6 +20,7 @@ fn nested(depth: usize) -> String {
 }
 
 #[test]
+#[allow(deprecated)] // `check_params`
 fn depth_at_the_cap_parses_and_its_params_are_checked() {
     // The cap's admitted maximum must WORK downstream, not just parse: a
     // params tree mirroring the at-cap schema with a type violation at the
