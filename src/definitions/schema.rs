@@ -15,9 +15,16 @@ pub use field_type::FieldType;
 /// One schema node: a params value's declared shape plus the authoring
 /// metadata the Designer/AI read (title, example, display formats).
 /// Unknown keys are parse errors; unset keys never serialize.
+// `cfg_attr(doc, …)`: for the readers of the Rust docs only, as in
+// `definitions.rs`.
+#[cfg_attr(
+    doc,
+    doc = "\nBuild one with [`Schema::new`]: a minor version may add a field."
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Schema {
     #[serde(rename = "type")]
     pub schema_type: SchemaType,
@@ -100,6 +107,37 @@ pub struct Schema {
     pub recommended_style: Option<serde_json::Value>,
 }
 
+impl Schema {
+    /// A schema of this type with every other field unset or empty. Set them
+    /// after.
+    pub fn new(schema_type: SchemaType) -> Self {
+        Schema {
+            schema_type,
+            format: None,
+            title: None,
+            description: None,
+            example: None,
+            enum_values: None,
+            min_length: None,
+            max_length: None,
+            minimum: None,
+            maximum: None,
+            min_items: None,
+            max_items: None,
+            required: Vec::new(),
+            properties: BTreeMap::new(),
+            items: None,
+            currency: None,
+            precision: None,
+            unit: None,
+            placeholder: None,
+            display_format: None,
+            display_formats: Vec::new(),
+            recommended_style: None,
+        }
+    }
+}
+
 /// Reads a key that is written, so that one with no value is refused as it is
 /// at the other lists and mappings. An `Option` alone would take it as a key
 /// that is not there, and the check it declares would be silently off.
@@ -165,9 +203,14 @@ impl<'de> Deserialize<'de> for EnumEntry {
 }
 
 /// The labeled `enum` member form: `{ value: shipped, label: 出荷済み }`.
+#[cfg_attr(
+    doc,
+    doc = "\nBuild one with [`LabeledEnumValue::new`]: a minor version may add a field."
+)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct LabeledEnumValue {
     /// The params value this entry declares (scalars only).
     pub value: serde_json::Value,
@@ -175,14 +218,40 @@ pub struct LabeledEnumValue {
     pub label: String,
 }
 
+impl LabeledEnumValue {
+    /// A value and the label it displays as. `parse_definitions` refuses one
+    /// whose value is a list or a mapping; this does not.
+    pub fn new(value: serde_json::Value, label: impl Into<String>) -> Self {
+        LabeledEnumValue {
+            value,
+            label: label.into(),
+        }
+    }
+}
+
 /// A named display-format variant a field supports.
+#[cfg_attr(
+    doc,
+    doc = "\nBuild one with [`FormatVariant::new`]: a minor version may add a field."
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FormatVariant {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+}
+
+impl FormatVariant {
+    /// The variant `id`, without a label.
+    pub fn new(id: impl Into<String>) -> Self {
+        FormatVariant {
+            id: id.into(),
+            label: None,
+        }
+    }
 }
 
 /// The JSON-Schema base types the engine understands.

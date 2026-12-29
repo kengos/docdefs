@@ -74,6 +74,23 @@ properties:
 
 `docdefs::yaml` reads and writes any other type through the same reader.
 
+Definitions can also be built in a program, and written out:
+
+```rust
+use docdefs::{Definitions, Schema, SchemaType, yaml};
+
+fn main() -> Result<(), yaml::YamlError> {
+    let mut code = Schema::new(SchemaType::String);
+    code.max_length = Some(10);
+    let mut definitions = Definitions::new();
+    definitions.properties.insert("code".into(), code);
+
+    let written = yaml::to_string(&definitions)?;
+    assert!(written.contains("maxLength: 10"));
+    Ok(())
+}
+```
+
 ## Untrusted input
 
 Both files may come from someone you do not trust. Before a document is
@@ -193,8 +210,10 @@ both.
 Before 1.0, a minor version (0.2.0) may hold breaking changes and a patch
 version does not. A new `Error` variant counts as breaking, so a `match` over
 every variant is safe. A new `Finding`, `Limit` or `Reason` does not, nor does
-a more exact `Reason` for what was `Reason::Shape`: a `match` over one of these
-three needs a `_` arm. `docdefs::internal` is not part of the API:
+a more exact `Reason` for what was `Reason::Shape`, nor a new `FieldType`: a
+`match` over one of these four needs a `_` arm. A new field of `Definitions`,
+`Schema`, `FormatVariant` or `LabeledEnumValue` does not either: build one with
+its `new`, then set its public fields. `docdefs::internal` is not part of the API:
 it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Releasing

@@ -4,7 +4,8 @@
 
 The limits a document is read under can be set. Breaking: an error now says by
 type whether a document is not well-formed, over a limit, or breaks a rule at one
-place, and the checks return what they find.
+place, the checks return what they find, and the types of `definitions.yml` are
+built with `new`.
 
 ### Limits
 
@@ -111,6 +112,30 @@ where the problem is, so that arm can still say both:
 | 0.1 | 0.2.0 |
 | --- | --- |
 | `match finding { /* every variant */ }` | `match finding { /* the ones you word */ other => show(other.code(), other.key()) }` |
+
+### Definitions
+
+`Definitions`, `Schema`, `FormatVariant` and `LabeledEnumValue` may gain fields in a
+minor version, so a program outside the crate cannot write one as a struct literal.
+Each has a `new`, and the fields stay public. Reading them does not change.
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `Definitions { schema_type: SchemaType::Object, properties, /* every other field */ }` | `let mut defs = Definitions::new();`, then `defs.properties = properties;`. `Definitions::default()` is the same |
+| `Schema { schema_type: SchemaType::String, max_length: Some(10), /* every other field */ }` | `let mut code = Schema::new(SchemaType::String);`, then `code.max_length = Some(10);` |
+| `FormatVariant { id, label: None }` | `FormatVariant::new(id)` |
+| `LabeledEnumValue { value, label }` | `LabeledEnumValue::new(value, label)` |
+| `let FormatVariant { id, label } = variant;` | `let FormatVariant { id, label, .. } = variant;`, and the same for the other three |
+
+`FieldType` may gain a name in a minor version, for a `format` that gains a meaning,
+so a `match` over it needs a `_` arm. `FieldType::as_str()` is the name of one your
+program does not know:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `match field_type { /* every variant */ }` | `match field_type { /* the ones you handle */ other => show(other.as_str()) }` |
+
+`SchemaType` stays closed: a `match` over it needs no `_` arm.
 
 ## 0.1.2
 
