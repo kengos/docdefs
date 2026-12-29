@@ -77,6 +77,14 @@ The one-line text (`Display`) of some errors changes:
 | `failed to parse YAML/JSON: the document holds more than 4000000 keys, …` | `params is over a limit: the document holds more than 4000000 keys, …` |
 | `params contains non-finite numbers (NaN/Infinity), which are not allowed` | ``failed to parse params at `a`: the number `NaN` is not finite; NaN and infinity are not allowed`` |
 
+The `message` of a key missing from a labeled `enum` entry changes when the entry is
+inside a larger node that is used through an alias. It now has the line and column of
+the start of the entry too:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| ``properties.status.enum[1]: missing field `label` (defined at line 6, column 7) (used at line 8, column 11)`` | ``properties.status.enum[1]: missing field `label` at line 7, column 9 (defined at line 6, column 7) (used at line 8, column 11)`` |
+
 `yaml::TreeError` displays at most 200 characters, without control and
 bidirectional characters, as every other error does.
 

@@ -50,7 +50,7 @@ message: a key path is longer than 1000 characters
 
 ## definitions-labeled-enum-empty.yml
 located definitions
-reason: shape
+reason: missing_key
 path: properties.status.enum[1]
 line: 5
 column: 19
@@ -66,7 +66,7 @@ message: properties.status.enum[0]: invalid type: sequence, expected a string at
 
 ## definitions-labeled-enum-missing-label-after-mapping.yml
 located definitions
-reason: shape
+reason: missing_key
 path: properties.status.enum[0]
 line: 6
 column: 9
@@ -74,7 +74,7 @@ message: properties.status.enum[0]: missing field `label` at line 6, column 9
 
 ## definitions-labeled-enum-missing-label-by-alias.yml
 located definitions
-reason: shape
+reason: missing_key
 path: properties.status.enum[1]
 line: 6
 column: 19
@@ -82,15 +82,15 @@ message: properties.status.enum[1]: missing field `label` (defined at line 5, co
 
 ## definitions-labeled-enum-missing-label-in-aliased-list.yml
 located definitions
-reason: shape
+reason: missing_key
 path: properties.status.enum[1]
 line: 8
 column: 11
-message: properties.status.enum[1]: missing field `label` (defined at line 6, column 7) (used at line 8, column 11)
+message: properties.status.enum[1]: missing field `label` at line 7, column 9 (defined at line 6, column 7) (used at line 8, column 11)
 
 ## definitions-labeled-enum-missing-label.yml
 located definitions
-reason: shape
+reason: missing_key
 path: properties.status.enum[1]
 line: 7
 column: 9
@@ -98,7 +98,7 @@ message: properties.status.enum[1]: missing field `label` at line 7, column 9
 
 ## definitions-labeled-enum-missing-value.yml
 located definitions
-reason: shape
+reason: missing_key
 path: properties.status.enum[0]
 line: 6
 column: 9
@@ -106,7 +106,7 @@ message: properties.status.enum[0]: missing field `value` at line 6, column 9
 
 ## definitions-labeled-enum-unknown-key-by-alias.yml
 located definitions
-reason: shape
+reason: unknown_key
 path: properties.status.enum[1]
 line: 6
 column: 19
@@ -114,7 +114,7 @@ message: properties.status.enum[1]: unknown field `lable`, expected `value` or `
 
 ## definitions-labeled-enum-unknown-key-in-block.yml
 located definitions
-reason: shape
+reason: unknown_key
 path: properties.status.enum[0]
 line: 6
 column: 9
@@ -122,7 +122,7 @@ message: properties.status.enum[0]: unknown field `zzz`, expected `value` or `la
 
 ## definitions-labeled-enum-unknown-key.yml
 located definitions
-reason: shape
+reason: unknown_key
 path: properties.status.enum[1]
 line: 7
 column: 9

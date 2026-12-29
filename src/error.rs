@@ -103,11 +103,9 @@ pub enum Reason {
     Tag,
     /// A NaN, or a number that is infinite.
     NonFinite,
-    /// A key that does not exist there. A mistyped key inside a labeled `enum`
-    /// entry is [`Reason::Shape`].
+    /// A key that does not exist there.
     UnknownKey,
-    /// A key that must be there is not. A key missing from a labeled `enum`
-    /// entry is [`Reason::Shape`].
+    /// A key that must be there is not.
     MissingKey,
     /// A value of another type than the one that belongs there, as `serde`
     /// reports it when a type is read from a tree

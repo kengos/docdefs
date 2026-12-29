@@ -96,10 +96,23 @@ fn every_reason_a_typed_read_has() {
              `recommendedStyle` at line 3, column 22",
         ),
         (
+            "type: string, enum: [{ value: a, lable: b }]",
+            ("properties.a.enum[0]", 3, 29),
+            Reason::UnknownKey,
+            "properties.a.enum[0]: unknown field `lable`, expected `value` or `label` at line 3, \
+             column 29",
+        ),
+        (
             "title: x",
             ("properties.a", 3, 6),
             Reason::MissingKey,
             "properties.a: missing field `type` at line 3, column 6",
+        ),
+        (
+            "type: string, enum: [{ value: a }]",
+            ("properties.a.enum[0]", 3, 29),
+            Reason::MissingKey,
+            "properties.a.enum[0]: missing field `label` at line 3, column 29",
         ),
         (
             "type: { text: x }",
@@ -178,7 +191,7 @@ fn a_field_given_twice_is_a_shape() {
 }
 
 /// The parser refuses the first two in words of its own, with no fault. A labeled
-/// `enum` entry reports the other two as messages of its own.
+/// `enum` entry reports the last as a message of its own.
 #[test]
 fn what_definitions_refuse_in_their_own_words_is_a_shape() {
     for (input, at, message) in [
@@ -193,15 +206,9 @@ fn what_definitions_refuse_in_their_own_words_is_a_shape() {
             "properties: expected mapping start at line 2, column 13",
         ),
         (
-            property("type: string, enum: [{ value: a, lable: b }]"),
+            property("type: string, enum: [{ value: a, label: [b] }]"),
             ("properties.a.enum[0]", 3, 29),
-            "properties.a.enum[0]: unknown field `lable`, expected `value` or `label` at line 3, \
-             column 29",
-        ),
-        (
-            property("type: string, enum: [{ value: a }]"),
-            ("properties.a.enum[0]", 3, 29),
-            "properties.a.enum[0]: missing field `label` at line 3, column 29",
+            "properties.a.enum[0]: invalid type: sequence, expected a string at line 3, column 29",
         ),
     ] {
         assert_eq!(
@@ -215,8 +222,10 @@ fn what_definitions_refuse_in_their_own_words_is_a_shape() {
     };
     assert_eq!(fault("type: object\ntitle: [a]\n"), None);
     assert_eq!(
-        fault(&property("type: string, enum: [{ value: a }]")),
-        Some(Fault::Custom("missing field `label`".to_owned()))
+        fault(&property("type: string, enum: [{ value: a, label: [b] }]")),
+        Some(Fault::Custom(
+            "invalid type: sequence, expected a string".to_owned()
+        ))
     );
 }
 
