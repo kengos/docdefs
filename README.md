@@ -62,6 +62,8 @@ properties:
 - Params whose outermost value is not an object (a list, a string) are one
   finding, `RootNotObject`. The `null` of an empty document is checked as an empty
   object, so each required key is missing.
+- `code()` is the fixed name of a finding (`missing_required`) and `key()` is where
+  it is, for a log, another language, or a finding your program does not know.
 - The `key` of a `Finding` is built from the input's own keys, unsanitized.
   Sanitize it before you show or log it, for example with `Echo`. A key of more
   than 1,000 characters is cut to its first 1,000, followed by `…`.
@@ -187,9 +189,10 @@ both.
 ## Versions
 
 Before 1.0, a minor version (0.2.0) may hold breaking changes and a patch
-version does not. A new `Error` or `Finding` variant counts as breaking, so a
-`match` over every variant is safe. A new `Limit` or `Reason` does not, nor does
-a more exact `Reason` for what was `Reason::Shape`. `docdefs::internal` is not part of the API:
+version does not. A new `Error` variant counts as breaking, so a `match` over
+every variant is safe. A new `Finding`, `Limit` or `Reason` does not, nor does
+a more exact `Reason` for what was `Reason::Shape`: a `match` over one of these
+three needs a `_` arm. `docdefs::internal` is not part of the API:
 it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Releasing

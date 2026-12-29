@@ -5,8 +5,8 @@
 //! one by one.
 
 use docdefs::{
-    Definitions, Finding, SchemaType, check_definitions, check_params, parse_definitions,
-    parse_params,
+    Bound, Counted, Definitions, FieldType, Finding, SchemaType, check_definitions, check_params,
+    parse_definitions, parse_params,
 };
 use serde_json::{Value, json};
 
@@ -98,4 +98,72 @@ fn definitions_are_reported_up_to_the_number_asked_for() {
         );
     }
     assert!(check_definitions(&code(), 0).is_empty());
+}
+
+#[test]
+fn every_finding_has_a_name_and_a_place() {
+    let key = || "a.b".to_string();
+    for (finding, code, at) in [
+        (
+            Finding::FormatIgnored {
+                key: key(),
+                format: "currency".into(),
+                schema_type: SchemaType::String,
+            },
+            "format_ignored",
+            "a.b",
+        ),
+        (
+            Finding::EnumLabelsIgnored {
+                key: key(),
+                field_type: FieldType::Date,
+            },
+            "enum_labels_ignored",
+            "a.b",
+        ),
+        (
+            Finding::MissingRequired { key: key() },
+            "missing_required",
+            "a.b",
+        ),
+        (Finding::UnknownKey { key: key() }, "unknown_key", "a.b"),
+        (
+            Finding::TypeMismatch {
+                key: key(),
+                expected: SchemaType::String,
+                actual: "number",
+            },
+            "type_mismatch",
+            "a.b",
+        ),
+        (
+            Finding::LengthOutOfRange {
+                key: key(),
+                counted: Counted::Items,
+                count: 2,
+                bound: Bound::Maximum,
+                limit: 1,
+            },
+            "length_out_of_range",
+            "a.b",
+        ),
+        (
+            Finding::OutOfRange {
+                key: key(),
+                value: 2.0,
+                bound: Bound::Maximum,
+                limit: 1.0,
+            },
+            "out_of_range",
+            "a.b",
+        ),
+        (Finding::EnumMismatch { key: key() }, "enum_mismatch", "a.b"),
+        (
+            Finding::RootNotObject { actual: "array" },
+            "root_not_object",
+            "",
+        ),
+    ] {
+        assert_eq!((finding.code(), finding.key()), (code, at));
+    }
 }

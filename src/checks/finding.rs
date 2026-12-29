@@ -18,7 +18,27 @@ use crate::definitions::{FieldType, SchemaType};
 /// example with [`Echo`](crate::Echo). A key of more than
 /// [`MAX_FINDING_KEY`](crate::MAX_FINDING_KEY) characters is cut there and ends
 /// with `…`. `format` is always one of the known formats.
+///
+/// New findings may be added in a minor version. A caller that meets one it does
+/// not know still has its name and its place:
+///
+/// ```
+/// use docdefs::Finding;
+///
+/// fn describe(finding: &Finding) -> String {
+///     match finding {
+///         Finding::MissingRequired { key } => format!("`{key}` is missing"),
+///         other => format!("{} at `{}`", other.code(), other.key()),
+///     }
+/// }
+///
+/// let missing = Finding::MissingRequired { key: "code".into() };
+/// assert_eq!(describe(&missing), "`code` is missing");
+/// let unknown = Finding::UnknownKey { key: "cod".into() };
+/// assert_eq!(describe(&unknown), "unknown_key at `cod`");
+/// ```
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Finding {
     /// A known semantic `format` on a base type it does not apply to.
     FormatIgnored {
@@ -59,6 +79,40 @@ pub enum Finding {
     /// Params whose outermost value is not an object, so nothing in them is
     /// checked. It has no key. `actual` is the value's JSON type name.
     RootNotObject { actual: &'static str },
+}
+
+impl Finding {
+    /// The name of the problem in `snake_case` (`missing_required`,
+    /// `root_not_object`). It does not change between versions.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Finding::FormatIgnored { .. } => "format_ignored",
+            Finding::EnumLabelsIgnored { .. } => "enum_labels_ignored",
+            Finding::MissingRequired { .. } => "missing_required",
+            Finding::UnknownKey { .. } => "unknown_key",
+            Finding::TypeMismatch { .. } => "type_mismatch",
+            Finding::LengthOutOfRange { .. } => "length_out_of_range",
+            Finding::OutOfRange { .. } => "out_of_range",
+            Finding::EnumMismatch { .. } => "enum_mismatch",
+            Finding::RootNotObject { .. } => "root_not_object",
+        }
+    }
+
+    /// The dotted key the problem is at, unsanitized; empty for
+    /// [`Finding::RootNotObject`], which is about the whole document.
+    pub fn key(&self) -> &str {
+        match self {
+            Finding::FormatIgnored { key, .. }
+            | Finding::EnumLabelsIgnored { key, .. }
+            | Finding::MissingRequired { key }
+            | Finding::UnknownKey { key }
+            | Finding::TypeMismatch { key, .. }
+            | Finding::LengthOutOfRange { key, .. }
+            | Finding::OutOfRange { key, .. }
+            | Finding::EnumMismatch { key } => key,
+            Finding::RootNotObject { .. } => "",
+        }
+    }
 }
 
 /// What a length counts.

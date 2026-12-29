@@ -101,6 +101,14 @@ so. Now:
 | a list, a string (an empty one too), a number or a boolean | nothing | `Finding::RootNotObject { actual }`, where `actual` is the JSON type name, such as `"array"` |
 | `null`, which an empty document reads as | nothing | checked as `{}`: a `MissingRequired` for each required key |
 
+`Finding` may gain variants in a minor version, so a `match` over it needs a `_` arm.
+`Finding::code()` is a fixed name (`"missing_required"`) and `Finding::key()` is
+where the problem is, so that arm can still say both:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `match finding { /* every variant */ }` | `match finding { /* the ones you word */ other => show(other.code(), other.key()) }` |
+
 ## 0.1.2
 
 - `check_params_within` checks params and reports at most the number of findings
