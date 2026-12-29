@@ -5,7 +5,7 @@
 use super::super::{Schema, SchemaLimits, parse_definitions, parse_definitions_with};
 use crate::yaml::{Limits, on_a_deep_document_stack};
 use crate::{
-    Error, Finding, Limit, Reason, SchemaType, check_definitions, check_params_within, parse_params,
+    Error, Finding, Limit, Reason, SchemaType, check_definitions, check_params, parse_params,
 };
 
 fn of_depth(levels: usize) -> SchemaLimits {
@@ -40,11 +40,10 @@ fn findings(yaml: &str, params: &str, depth: usize) -> Vec<Finding> {
     let defs = parse_definitions_with(yaml, &Limits::default(), &of_depth(depth))
         .expect("the raised depth");
     let params = parse_params(params).expect("params as deep");
-    let mut found = Vec::new();
-    check_definitions(&defs, &mut |finding| found.push(finding));
-    let checked = check_params_within(&defs, &params, 10, &mut |finding| found.push(finding));
-    assert_eq!(checked.unreported, 0);
-    found
+    let of_schema = check_definitions(&defs, 10);
+    let of_params = check_params(&defs, &params, 10);
+    assert_eq!((of_schema.unreported, of_params.unreported), (0, 0));
+    [of_schema.reported, of_params.reported].concat()
 }
 
 /// What the innermost schema, whose key is `schema`, and the number in its

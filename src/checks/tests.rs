@@ -1,17 +1,22 @@
 //! The checks through their two entry points, the findings compared whole
 //! and in order.
-#![allow(deprecated)] // `check_params`, which reports what these tests list.
 
-use super::{Bound, Counted, Finding, check_definitions, check_params};
+use super::{Bound, Counted, Finding, Findings, check_definitions, check_params};
 use crate::definitions::{Definitions, FieldType, SchemaType};
 use crate::parse_definitions;
 use serde_json::json;
 
+mod keep;
 mod key_length;
-mod within;
 
 fn definitions(yaml: &str) -> Definitions {
     parse_definitions(yaml).expect("definitions")
+}
+
+/// The findings of a check that left none out.
+fn every(findings: Findings) -> Vec<Finding> {
+    assert_eq!(findings.unreported, 0);
+    findings.reported
 }
 
 #[test]
@@ -33,8 +38,7 @@ properties:
   hint: { type: string, format: person-name }
 "#,
     );
-    let mut found = Vec::new();
-    check_definitions(&defs, &mut |finding| found.push(finding));
+    let found = every(check_definitions(&defs, usize::MAX));
     assert_eq!(
         found,
         vec![
@@ -77,8 +81,7 @@ properties:
         "e": [true, "no"],
         "f": { "never": "entered" },
     });
-    let mut found = Vec::new();
-    check_params(&defs, &params, &mut |finding| found.push(finding));
+    let found = every(check_params(&defs, &params, usize::MAX));
     assert_eq!(
         found,
         vec![
@@ -133,12 +136,8 @@ properties:
   list: { type: array, minItems: 1, maxItems: 1 }
 "#,
     );
-    let mut found = Vec::new();
-    check_params(
-        &defs,
-        &json!({ "text": "ab", "number": 1.5, "list": [1] }),
-        &mut |finding| found.push(finding),
-    );
+    let params = json!({ "text": "ab", "number": 1.5, "list": [1] });
+    let found = every(check_params(&defs, &params, usize::MAX));
     assert_eq!(found, vec![]);
 }
 
@@ -147,11 +146,9 @@ fn a_finding_keeps_the_key_as_the_document_spells_it() {
     // A key within the limit is whole, and sanitizing belongs to whoever shows
     // it: the escape stays.
     let key = format!("\u{1b}[31m{}", "k".repeat(300));
-    let mut found = Vec::new();
-    check_params(
-        &definitions("type: object\nproperties: {}\n"),
-        &json!({ (key.clone()): 1 }),
-        &mut |finding| found.push(finding),
+    let found = params_findings(
+        "type: object\nproperties: {}\n",
+        json!({ (key.clone()): 1 }),
     );
     assert_eq!(found, vec![Finding::UnknownKey { key }]);
 }
@@ -159,13 +156,8 @@ fn a_finding_keeps_the_key_as_the_document_spells_it() {
 #[test]
 fn an_integer_is_any_whole_number_a_signed_or_an_unsigned_64_bit_one_holds() {
     let defs = definitions("type: object\nproperties:\n  n: { type: integer }\n");
-    let found = |value: serde_json::Value| {
-        let mut found = Vec::new();
-        check_params(&defs, &json!({ "n": value }), &mut |finding| {
-            found.push(finding)
-        });
-        found
-    };
+    let found =
+        |value: serde_json::Value| every(check_params(&defs, &json!({ "n": value }), usize::MAX));
     assert_eq!(found(json!(i64::MIN)), vec![]);
     assert_eq!(found(json!(-1)), vec![]);
     assert_eq!(found(json!(u64::MAX)), vec![]);
@@ -180,11 +172,7 @@ fn an_integer_is_any_whole_number_a_signed_or_an_unsigned_64_bit_one_holds() {
 }
 
 fn params_findings(yaml: &str, params: serde_json::Value) -> Vec<Finding> {
-    let mut found = Vec::new();
-    check_params(&definitions(yaml), &params, &mut |finding| {
-        found.push(finding)
-    });
-    found
+    every(check_params(&definitions(yaml), &params, usize::MAX))
 }
 
 const EVERY_TYPE: &str = r#"
@@ -306,8 +294,7 @@ properties:
   day: { type: string, format: date, enum: ["2026-01-01"] }
 "#,
     );
-    let mut found = Vec::new();
-    check_definitions(&defs, &mut |finding| found.push(finding));
+    let found = every(check_definitions(&defs, usize::MAX));
     assert_eq!(found, vec![]);
 }
 
@@ -329,8 +316,7 @@ properties:
       rows: { type: array, items: { type: number, format: date } }
 "#,
     );
-    let mut found = Vec::new();
-    check_definitions(&defs, &mut |finding| found.push(finding));
+    let found = every(check_definitions(&defs, usize::MAX));
     let ignored = |key: &str, format: &str, schema_type| Finding::FormatIgnored {
         key: key.into(),
         format: format.into(),
@@ -345,8 +331,7 @@ properties:
     );
 
     let params = json!({ "": { "": { "c": 1 }, "a": 1, "rows": [1, "no"], "z": 1 } });
-    let mut found = Vec::new();
-    check_params(&defs, &params, &mut |finding| found.push(finding));
+    let found = every(check_params(&defs, &params, usize::MAX));
     let mismatch = |key: &str, expected, actual| Finding::TypeMismatch {
         key: key.into(),
         expected,

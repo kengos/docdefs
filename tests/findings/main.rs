@@ -1,0 +1,68 @@
+//! What a check returns, through the public functions alone: the findings up to
+//! the number asked for, and the count of the others.
+//!
+//! `Findings` cannot be built outside the crate, so its two fields are compared
+//! one by one.
+
+use docdefs::{
+    Definitions, Finding, SchemaType, check_definitions, check_params, parse_definitions,
+};
+use serde_json::{Value, json};
+
+/// Definitions with one required string, `code`.
+fn code() -> Definitions {
+    parse_definitions("type: object\nrequired: [code]\nproperties:\n  code: { type: string }\n")
+        .expect("definitions")
+}
+
+/// The findings of `params` against [`code`], and whether there is no problem.
+fn checked(params: Value, keep: usize) -> (Vec<Finding>, u64, bool) {
+    let findings = check_params(&code(), &params, keep);
+    let none = findings.is_empty();
+    (findings.reported, findings.unreported, none)
+}
+
+fn missing_code() -> Finding {
+    Finding::MissingRequired { key: "code".into() }
+}
+
+#[test]
+fn params_that_do_not_fit_are_reported_up_to_the_number_asked_for() {
+    let unknown = Finding::UnknownKey { key: "cod".into() };
+    let params = || json!({ "cod": "A-1" });
+    let both = vec![missing_code(), unknown];
+    assert_eq!(checked(params(), 100), (both.clone(), 0, false));
+    assert_eq!(checked(params(), usize::MAX), (both, 0, false));
+    assert_eq!(checked(params(), 1), (vec![missing_code()], 1, false));
+    assert_eq!(checked(params(), 0), (vec![], 2, false));
+}
+
+#[test]
+fn params_that_fit_have_no_finding() {
+    for keep in [0, 100] {
+        assert_eq!(checked(json!({ "code": "A-1" }), keep), (vec![], 0, true));
+    }
+}
+
+#[test]
+fn definitions_are_reported_up_to_the_number_asked_for() {
+    let ignored = Finding::FormatIgnored {
+        key: "total".into(),
+        format: "currency".into(),
+        schema_type: SchemaType::String,
+    };
+    let defs = parse_definitions(
+        "type: object\nproperties:\n  total: { type: string, format: currency }\n",
+    )
+    .expect("definitions");
+    for (keep, reported, unreported) in [(100, vec![ignored], 0), (0, vec![], 1)] {
+        let findings = check_definitions(&defs, keep);
+        assert!(!findings.is_empty());
+        assert_eq!(
+            (findings.reported, findings.unreported),
+            (reported, unreported),
+            "keep {keep}"
+        );
+    }
+    assert!(check_definitions(&code(), 0).is_empty());
+}

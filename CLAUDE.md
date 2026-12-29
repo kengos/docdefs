@@ -16,12 +16,13 @@ One crate that reads and checks `definitions.yml` and `params.json`. Every
 | `src/definitions.rs`, `src/definitions/` | the wire types, `parse_definitions`, the depth, node, key-path, `enum` and `displayFormats` caps |
 | `src/definitions/limits.rs` | `SchemaLimits`: the limits a caller sets for a schema, which `shape.rs` checks, and the constants that are their default |
 | `src/params.rs` | `parse_params`, `resolve_path`, `is_blank` |
-| `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params_within`, `Finding`; `key.rs` is how a finding's key is written, `params.rs` walks the params and `params/constraints.rs` checks one value |
+| `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params`, `Finding`; `tally.rs` holds `Findings` and which ones are kept, `key.rs` is how a finding's key is written, `params.rs` walks the params and `params/constraints.rs` checks one value |
 | `src/echo.rs` | `Echo`: bounded, sanitized quotation of input |
 | `src/internal.rs` | what `shojiku-core` uses, with no stability promise |
 | `src/schema.rs` | the hand-written `JsonSchema` of `EnumEntry` (`schema` feature) |
 | `tests/parse_positions/` | a golden record of every parse error: limit or reason, path, line, column, text |
 | `tests/definitions_schema/` | the whole JSON Schema of `definitions.yml`, recorded (`schema` feature) |
+| `tests/findings/` | what the checks return, through the public functions alone |
 | `fuzz/` | libFuzzer targets; `tests/fuzz_corpus` replays their corpus and holds the properties they share with it |
 
 ## Rules

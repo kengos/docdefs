@@ -1,35 +1,28 @@
 //! Which findings the caller gets: the first ones, up to a number, and the
 //! count of the others.
 
-use super::{Finding, Report};
-
-/// What a check left out.
-#[must_use]
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Checked {
-    /// How many problems were found and not reported: 0 when every one was
-    /// reported.
-    pub unreported: u64,
-}
+use super::Finding;
 
 /// What a check found.
+///
+/// A problem in the document is not a failure of the check, so this is a value
+/// and not an `Err`: the caller decides which findings are errors.
 #[must_use]
-#[derive(Debug, Default)]
+#[non_exhaustive]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Findings {
-    /// The first ones, up to the number the caller keeps.
+    /// The first problems, in the order the check finds them, up to the number
+    /// the caller asked for.
     pub reported: Vec<Finding>,
-    /// How many more there are.
+    /// How many problems were found and not reported: 0 when `reported` holds
+    /// every one.
     pub unreported: u64,
 }
 
 impl Findings {
-    /// Passes the reported findings to `report`, in order.
-    pub fn pass_to(self, report: Report<'_>) -> Checked {
-        self.reported.into_iter().for_each(report);
-        Checked {
-            unreported: self.unreported,
-        }
+    /// Whether there is no problem at all, reported or not.
+    pub fn is_empty(&self) -> bool {
+        self.reported.is_empty() && self.unreported == 0
     }
 }
 
@@ -44,7 +37,10 @@ impl Tally {
     pub fn new(keep: usize) -> Self {
         Self {
             room: keep,
-            findings: Findings::default(),
+            findings: Findings {
+                reported: Vec::new(),
+                unreported: 0,
+            },
         }
     }
 

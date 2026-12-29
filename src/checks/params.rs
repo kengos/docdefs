@@ -2,9 +2,9 @@
 //! next to the schema, with the required and the unknown keys. What one value
 //! must meet is in `constraints`.
 
+use super::Finding;
 use super::key::finding_key;
-use super::tally::{Checked, Tally};
-use super::{Finding, Report};
+use super::tally::{Findings, Tally};
 use crate::definitions::{Definitions, SchemaType};
 use crate::params::is_blank;
 use crate::yaml::trail::Trail;
@@ -15,8 +15,9 @@ use serde_json::{Map, Value};
 mod constraints;
 mod expected;
 
-/// Checks params against the definitions, and reports the first `keep`
-/// problems. The rest are counted in [`Checked::unreported`].
+/// Checks params against the definitions. The first `keep` problems are in
+/// [`Findings::reported`], and the rest are counted in
+/// [`Findings::unreported`].
 ///
 /// The walk descends only where the schema declares a matching object
 /// property, so a hostile params document cannot drive unbounded recursion: an
@@ -27,7 +28,7 @@ mod expected;
 /// no problem, so a caller that needs an object checks for one itself.
 ///
 /// ```
-/// use docdefs::{Finding, check_params_within, parse_definitions, parse_params};
+/// use docdefs::{Finding, check_params, parse_definitions, parse_params};
 ///
 /// let defs = parse_definitions(
 ///     r#"
@@ -40,34 +41,18 @@ mod expected;
 /// )?;
 /// let params = parse_params(r#"{ "c": 1 }"#)?;
 ///
-/// let mut found = Vec::new();
-/// let checked = check_params_within(&defs, &params, 1, &mut |finding| found.push(finding));
-/// assert_eq!(found, [Finding::MissingRequired { key: "a".into() }]);
-/// assert_eq!(checked.unreported, 2);
+/// let findings = check_params(&defs, &params, 1);
+/// assert_eq!(findings.reported, [Finding::MissingRequired { key: "a".into() }]);
+/// assert_eq!(findings.unreported, 2);
 /// # Ok::<(), docdefs::Error>(())
 /// ```
-pub fn check_params_within(
-    defs: &Definitions,
-    params: &Value,
-    keep: usize,
-    report: Report<'_>,
-) -> Checked {
+pub fn check_params(defs: &Definitions, params: &Value, keep: usize) -> Findings {
     let mut tally = Tally::new(keep);
     if let Some(object) = params.as_object() {
         let fields = Fields::of_root(defs);
         check_object(&mut Trail::default(), &fields, object, &mut tally);
     }
-    tally.finish().pass_to(report)
-}
-
-/// Checks params against the definitions as [`check_params_within`] does, and
-/// reports every problem, however many there are.
-#[deprecated(
-    since = "0.1.2",
-    note = "use `check_params_within`, which limits how many findings it reports"
-)]
-pub fn check_params(defs: &Definitions, params: &Value, report: Report<'_>) {
-    let _ = check_params_within(defs, params, usize::MAX, report);
+    tally.finish()
 }
 
 fn check_object<'a>(

@@ -1,0 +1,6 @@
+type: object
+properties:
+  total: { type: string, format: currency }
+  due: { type: string, format: date, enum: [{ value: "2026-01-01", label: first }] }
+---
+{ "total": "1", "due": "2026-01-01" }

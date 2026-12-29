@@ -9,17 +9,17 @@
 //! definitions, that a limit below its default one only refuses, that what is read
 //! lies inside the limits and what is refused does not, where that can be counted
 //! (`params.rs`, `definitions.rs`); for the checks, that the findings within a
-//! limit are the first of all of them, with the rest counted; and for the YAML reader and writer, that a tree written out reads
-//! back as itself or is over a limit (`yaml.rs`). A reader returns a `Result`, so
+//! limit are the first of all of them, with the rest counted (`checks.rs`); and
+//! for the YAML reader and writer, that a tree written out reads back as itself
+//! or is over a limit (`yaml.rs`). A reader returns a `Result`, so
 //! a seed being REFUSED is a pass.
 
-#[allow(deprecated)] // `check_params`, which reports every finding.
-use docdefs::check_params;
 use docdefs::yaml::Limits;
-use docdefs::{Error, Limit, SchemaLimits, check_params_within, parse_definitions, parse_params};
+use docdefs::{Error, Limit, SchemaLimits, parse_definitions, parse_params};
 use limits::{Held, Outcome, is_over};
 use yaml::{Trip, limit_of, round_trip};
 
+mod checks;
 mod definitions;
 mod limits;
 mod params;
@@ -217,38 +217,27 @@ fn a_schema_is_over_a_limit_only_past_its_number() {
 
 /// A seed is a schema, a line `---`, and the params to check against it.
 #[test]
-#[allow(deprecated)]
 fn every_check_seed_is_checked_or_refused() {
     on_a_deep_document_stack(check_seeds);
 }
 
-#[allow(deprecated)]
 fn check_seeds() {
     let mut read = 0;
     let mut kinds = std::collections::HashSet::new();
     for text in corpus("check") {
-        if let Some((defs, params)) = text.split_once("\n---\n")
-            && let Ok(defs) = parse_definitions(defs)
-            && let Ok(params) = parse_params(params)
-        {
-            read += 1;
-            let mut all = Vec::new();
-            check_params(&defs, &params, &mut |finding| all.push(finding));
+        // No check of a seed finds as many as 20 problems.
+        for number in 0..=20 {
+            let Some(all) = checks::check(&text, |_| number) else {
+                break;
+            };
+            assert!(all.len() < 20, "{} findings", all.len());
             kinds.extend(all.iter().map(std::mem::discriminant));
-            for keep in 0..=all.len() + 1 {
-                let mut first = Vec::new();
-                let checked = check_params_within(&defs, &params, keep, &mut |finding| {
-                    first.push(finding);
-                });
-                let reported = keep.min(all.len());
-                assert_eq!(first, all[..reported], "keep {keep}");
-                assert_eq!(checked.unreported, (all.len() - reported) as u64);
-            }
+            read += usize::from(number == 0);
         }
     }
     assert!(read >= 3, "{read} check seeds parse");
-    // Every kind of finding the check of params makes.
-    assert_eq!(kinds.len(), 6);
+    // Every kind of finding the two checks make.
+    assert_eq!(kinds.len(), 8);
 }
 
 #[test]

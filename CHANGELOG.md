@@ -4,7 +4,7 @@
 
 The limits a document is read under can be set. Breaking: an error now says by
 type whether a document is not well-formed, over a limit, or breaks a rule at one
-place.
+place, and the checks return what they find.
 
 ### Limits
 
@@ -77,6 +77,21 @@ The one-line text (`Display`) of some errors changes:
 
 `yaml::TreeError` displays at most 200 characters, without control and
 bidirectional characters, as every other error does.
+
+### Checks
+
+`check_params` and `check_definitions` take the number of findings to report and
+return `Findings`, where they called a function with each one. `reported` holds the
+first ones, `unreported` counts the others, and `is_empty` says whether there is no
+problem at all.
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `let checked = check_params_within(&defs, &params, 100, &mut \|finding\| show(finding));` | `let findings = check_params(&defs, &params, 100);`, then `for finding in findings.reported { show(finding) }` |
+| `checked.unreported` | `findings.unreported` |
+| `check_params(&defs, &params, &mut \|finding\| show(finding));` | `check_params(&defs, &params, keep)`, with the most findings you want as `keep` |
+| `check_definitions(&defs, &mut \|finding\| show(finding));` | `check_definitions(&defs, keep)` in the same way; it had no limit |
+| `Checked`, `Report` | removed |
 
 ## 0.1.2
 
