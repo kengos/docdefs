@@ -23,12 +23,11 @@ fn found(schema: &str, value: Value) -> Vec<Finding> {
     let schema: Schema = crate::yaml::from_str(schema).expect("a schema");
     let mut trail = Trail::default();
     trail.push_key("k");
-    let mut found = Vec::new();
-    let mut report = |finding| found.push(finding);
-    let mut tally = Tally::new(usize::MAX, &mut report);
+    let mut tally = Tally::new(usize::MAX);
     check_constraints(&trail, &schema, &value, &mut tally);
-    assert_eq!(tally.finish().unreported, 0);
-    found
+    let found = tally.finish();
+    assert_eq!(found.unreported, 0);
+    found.reported
 }
 
 fn length(counted: Counted, count: u64, bound: Bound, limit: u64) -> Finding {

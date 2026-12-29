@@ -13,19 +13,38 @@ pub struct Checked {
     pub unreported: u64,
 }
 
-/// Reports findings while there is room for them, and counts the others.
-pub(super) struct Tally<'r> {
-    room: usize,
-    unreported: u64,
-    report: Report<'r>,
+/// What a check found.
+#[must_use]
+#[derive(Debug, Default)]
+pub struct Findings {
+    /// The first ones, up to the number the caller keeps.
+    pub reported: Vec<Finding>,
+    /// How many more there are.
+    pub unreported: u64,
 }
 
-impl<'r> Tally<'r> {
-    pub fn new(keep: usize, report: Report<'r>) -> Self {
+impl Findings {
+    /// Passes the reported findings to `report`, in order.
+    pub fn pass_to(self, report: Report<'_>) -> Checked {
+        self.reported.into_iter().for_each(report);
+        Checked {
+            unreported: self.unreported,
+        }
+    }
+}
+
+/// Keeps findings while there is room for them, and counts the others.
+pub(super) struct Tally {
+    room: usize,
+    findings: Findings,
+}
+
+impl Tally {
+    /// Nothing is set aside for `keep` findings: it may be any number.
+    pub fn new(keep: usize) -> Self {
         Self {
             room: keep,
-            unreported: 0,
-            report,
+            findings: Findings::default(),
         }
     }
 
@@ -38,7 +57,7 @@ impl<'r> Tally<'r> {
     pub fn add(&mut self, finding: impl FnOnce() -> Finding) {
         if self.room > 0 {
             self.room -= 1;
-            (self.report)(finding());
+            self.findings.reported.push(finding());
         } else {
             self.leave_out(1);
         }
@@ -46,12 +65,10 @@ impl<'r> Tally<'r> {
 
     /// Counts `problems` that are not reported.
     pub fn leave_out(&mut self, problems: u64) {
-        self.unreported = self.unreported.saturating_add(problems);
+        self.findings.unreported = self.findings.unreported.saturating_add(problems);
     }
 
-    pub fn finish(self) -> Checked {
-        Checked {
-            unreported: self.unreported,
-        }
+    pub fn finish(self) -> Findings {
+        self.findings
     }
 }

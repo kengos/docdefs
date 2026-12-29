@@ -52,12 +52,12 @@ pub fn check_params_within(
     keep: usize,
     report: Report<'_>,
 ) -> Checked {
-    let mut tally = Tally::new(keep, report);
+    let mut tally = Tally::new(keep);
     if let Some(object) = params.as_object() {
         let fields = Fields::of_root(defs);
         check_object(&mut Trail::default(), &fields, object, &mut tally);
     }
-    tally.finish()
+    tally.finish().pass_to(report)
 }
 
 /// Checks params against the definitions as [`check_params_within`] does, and
@@ -74,7 +74,7 @@ fn check_object<'a>(
     trail: &mut Trail<'a>,
     fields: &Fields<'a>,
     object: &'a Map<String, Value>,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     check_required(trail, &fields.required, object, tally);
     for (key, value) in object {
@@ -95,7 +95,7 @@ fn check_required<'a>(
     trail: &mut Trail<'a>,
     required: &Required<'a>,
     object: &Map<String, Value>,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     let present = object
         .iter()
@@ -123,7 +123,7 @@ fn check_value<'a>(
     trail: &mut Trail<'a>,
     expected: &Expected<'a>,
     value: &'a Value,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     // A blank (`null`/`""` — the shared predicate) is left to
     // whoever fills the form in, whatever the declared type: a blank-form
@@ -153,7 +153,7 @@ fn check_items<'a>(
     trail: &mut Trail<'a>,
     element: &Expected<'a>,
     items: &'a [Value],
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     for (i, value) in items.iter().enumerate() {
         trail.push_index(i);

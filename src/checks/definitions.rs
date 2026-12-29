@@ -2,6 +2,7 @@
 //! effect.
 
 use super::key::finding_key;
+use super::tally::Tally;
 use super::{Finding, Report};
 use crate::definitions::{Definitions, FieldType, Schema};
 use crate::yaml::trail::Trail;
@@ -13,17 +14,19 @@ use crate::yaml::trail::Trail;
 /// hints and stay silent.
 pub fn check_definitions(defs: &Definitions, report: Report<'_>) {
     let mut trail = Trail::default();
+    let mut tally = Tally::new(usize::MAX);
     for (name, schema) in &defs.properties {
         trail.push_key(name);
-        definitions_node(&mut trail, schema, report);
+        definitions_node(&mut trail, schema, &mut tally);
         trail.pop();
     }
+    let _ = tally.finish().pass_to(report);
 }
 
-fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Report<'_>) {
+fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, tally: &mut Tally) {
     let (field_type, ignored) = schema.mapped();
     if ignored {
-        report(Finding::FormatIgnored {
+        tally.add(|| Finding::FormatIgnored {
             key: finding_key(trail),
             format: schema.format.clone().unwrap_or_default(),
             schema_type: schema.schema_type,
@@ -40,17 +43,17 @@ fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Repor
         .iter()
         .any(|entry| entry.label().is_some());
     if labeled && field_type != FieldType::String {
-        report(Finding::EnumLabelsIgnored {
+        tally.add(|| Finding::EnumLabelsIgnored {
             key: finding_key(trail),
             field_type,
         });
     }
     for (name, child) in &schema.properties {
         trail.push_key(name);
-        definitions_node(trail, child, report);
+        definitions_node(trail, child, tally);
         trail.pop();
     }
     if let Some(items) = &schema.items {
-        definitions_node(trail, items, report);
+        definitions_node(trail, items, tally);
     }
 }
