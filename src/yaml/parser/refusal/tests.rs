@@ -123,6 +123,19 @@ fn any_other_refusal_is_the_same_at_a_null() {
 }
 
 #[test]
+fn another_thing_the_parser_expected_is_a_mismatch() {
+    assert_eq!(
+        typed_refusal::<String>("[1]"),
+        refusal(
+            RefusalKind::Mismatch,
+            1,
+            1,
+            "expected string scalar at line 1, column 1"
+        )
+    );
+}
+
+#[test]
 fn a_refusal_with_no_place_is_worded_without_one() {
     let nowhere = Refusal {
         place: None,
