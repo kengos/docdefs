@@ -1,6 +1,7 @@
 //! `params` — runtime data supplied by the calling application.
 
 use crate::error::Error;
+use crate::read;
 use serde_json::Value;
 
 /// Parses params from JSON or YAML into a JSON value tree, through the YAML
@@ -8,7 +9,7 @@ use serde_json::Value;
 /// are refused there: `serde_json` would silently turn them into `null`,
 /// hiding data problems from the checks.
 pub fn parse_params(input: &str) -> Result<Value, Error> {
-    let doc = crate::error::document(input, "params")?;
+    let doc = read::document(input, "params")?;
     Ok(serde_json::to_value(doc.into_tree())?)
 }
 

@@ -11,7 +11,8 @@
 //! data-semantic vocabulary, and `displayFormat`/`displayFormats` for the
 //! presentation variants.
 
-use crate::error::{self, Error};
+use crate::error::Error;
+use crate::read;
 use crate::yaml::Document;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -69,14 +70,14 @@ pub struct Definitions {
 /// non-finite numbers, locates structural errors to their field path, and
 /// enforces the schema caps.
 pub fn parse_definitions(input: &str) -> Result<Definitions, Error> {
-    read_definitions(&error::document(input, "definitions")?)
+    read_definitions(&read::document(input, "definitions")?)
 }
 
 /// [`parse_definitions`] over a document that [`crate::yaml::parse`] has
 /// already read, for a caller that also looks at its tree.
 pub fn read_definitions(doc: &Document<'_>) -> Result<Definitions, Error> {
     shape::check_depth(doc.tree())?;
-    let defs: Definitions = error::typed(doc, "definitions")?;
+    let defs: Definitions = read::typed(doc, "definitions")?;
     shape::check_shape(&defs)?;
     Ok(defs)
 }
