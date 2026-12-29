@@ -2,6 +2,8 @@
 //! limits it is given: each lowered one refuses a small document, and the
 //! refusal names its value.
 
+mod located;
+
 use super::Limits;
 use crate::echo::Echo;
 use crate::yaml::parser::{Read, options, read};
