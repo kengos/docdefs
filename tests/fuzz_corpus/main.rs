@@ -8,8 +8,9 @@
 //! The bar is "does not panic"; for definitions that are read, that no key
 //! path is over its length and no `displayFormats` over its number; and for the
 //! checks, that the findings within a limit are the first of all of them, with
-//! the rest counted. A reader returns a `Result`, so a seed being REFUSED is a
-//! pass.
+//! the rest counted; and for the YAML reader and writer, that a tree written out
+//! reads back as itself or is over a limit (`yaml.rs`). A reader returns a
+//! `Result`, so a seed being REFUSED is a pass.
 
 #[allow(deprecated)] // `check_params`, which reports every finding.
 use docdefs::check_params;
@@ -17,6 +18,9 @@ use docdefs::{
     Schema, check_definitions, check_params_within, parse_definitions, parse_params, resolve_path,
 };
 use std::collections::BTreeMap;
+use yaml::{Limit, Trip, round_trip};
+
+mod yaml;
 
 /// Every seed committed for one fuzz target, as text. The targets skip a
 /// non-UTF-8 input, so this does too.
@@ -106,4 +110,41 @@ fn every_check_seed_is_checked_or_refused() {
     assert!(read >= 3, "{read} check seeds parse");
     // Every kind of finding the check of params makes.
     assert_eq!(kinds.len(), 6);
+}
+
+#[test]
+fn every_yaml_seed_comes_back_whole_or_is_refused() {
+    let mut whole = 0;
+    let mut refused = 0;
+    for text in corpus("yaml") {
+        match round_trip(&text) {
+            Trip::Whole => whole += 1,
+            Trip::Refused => refused += 1,
+            // It does not break the property, and it is not counted.
+            Trip::Outgrown(_) => (),
+        }
+    }
+    assert!(whole >= 4, "{whole} yaml seeds come back whole");
+    assert!(refused >= 1, "{refused} yaml seeds are refused");
+}
+
+// The two limits a text written can be over, each with a document that is read.
+
+#[test]
+fn what_is_written_can_be_over_the_size_of_an_input() {
+    // The alias stands for its text, so 8 MiB twice are written.
+    let text = format!("[&a {}, *a]", "x".repeat(8 * 1024 * 1024));
+    assert_eq!(round_trip(&text), Trip::Outgrown(Limit::InputBytes));
+}
+
+#[test]
+fn what_is_written_can_be_over_the_text_of_a_document() {
+    // U+2028 is three bytes of text and written as two (`\L`), which leaves
+    // room for numbers that are written longer than they were.
+    let text = format!(
+        "[\"{}\"{}]",
+        "\u{2028}".repeat(5 * 1024 * 1024),
+        ",1e15".repeat(100_000)
+    );
+    assert_eq!(round_trip(&text), Trip::Outgrown(Limit::TextBytes));
 }

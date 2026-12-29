@@ -1,0 +1,23 @@
+literal: |
+  first
+    indented
+
+  last
+keep: |+
+  a
+
+
+strip: >-
+  folded
+  together
+
+  apart
+list:
+  - |2
+     leading spaces
+    and trailing  
+  - "\n"
+  - "\n\n"
+  - "a\r\nb"
+  - "\t\n x"
+long: this one line is longer than the eighty characters a writer keeps on one line, with  two spaces and a wide 領収書

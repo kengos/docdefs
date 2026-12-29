@@ -1,0 +1,18 @@
+nothing: ~
+empty:
+yes: true
+no: False
+integer: -3
+unsigned: 18446744073709551615
+wide: 18446744073709551616
+grouped: 1_000
+hex: 0xFF
+float: 1.50
+exponent: 4e-6
+large: 1e40
+zero: -0.0
+plain: a plain string
+date: 2026-01-31
+quoted: ["", " ", "~", "true", "yes", "012", "1_0", "0x1F", ".nan", "1e5", "- a", "a: b", "a #b", "'", "\""]
+escaped: "tab\t nul\0 line\u2028 mark\uFEFF"
+"5": a quoted key

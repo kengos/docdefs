@@ -1,4 +1,5 @@
-# Fuzz targets for the two documents this crate reads and the checks over them.
+# Fuzz targets for the two documents this crate reads, the checks over them, and
+# the YAML reader and writer underneath.
 # A workspace of its own: a run needs nightly and libFuzzer, and nothing here is
 # published. `make fuzz` runs the targets, and `make fuzzcheck` checks that they
 # compile with the versions in its own Cargo.lock.
@@ -40,6 +41,13 @@ bench = false
 [[bin]]
 name = "check"
 path = "fuzz_targets/check.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "yaml"
+path = "fuzz_targets/yaml.rs"
 test = false
 doc = false
 bench = false
