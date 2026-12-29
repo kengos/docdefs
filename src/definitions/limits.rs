@@ -21,10 +21,9 @@ pub const MAX_DISPLAY_FORMATS: usize = 256;
 /// characters: the names joined with `.`. The `items` of an array adds nothing.
 /// The default, which [`SchemaLimits::with_key_path`] changes.
 pub const MAX_KEY_PATH: usize = 1000;
-/// The most [`SchemaLimits::with_depth`] takes. Measured against
-/// [`DEEP_DOCUMENT_STACK`](crate::yaml::DEEP_DOCUMENT_STACK) in a debug build: 64
-/// levels of `items` are read and checked with 2.5 MiB, and 64 of `properties` and
-/// `items` that fill a document of 120 levels with 3.5 MiB (`tests/deep.rs`).
+/// The most [`SchemaLimits::with_depth`] takes. Measured on
+/// [`DEEP_DOCUMENT_STACK`](crate::yaml::DEEP_DOCUMENT_STACK) in a debug build
+/// (`tests/deep.rs`).
 const MOST_SCHEMA_DEPTH: usize = 64;
 
 /// The limits a definitions schema is checked against.
