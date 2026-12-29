@@ -69,9 +69,7 @@ impl Default for SchemaLimits {
 impl SchemaLimits {
     /// The most [`Self::with_depth`] takes, for a caller that shows or checks a
     /// setting of its own. The default is lower: [`MAX_SCHEMA_DEPTH`].
-    // Measured against `DEEP_DOCUMENT_STACK` in a debug build: 64 levels of
-    // `items` are read and checked with 2.5 MiB, and 64 of `properties` and
-    // `items` that fill a document of 120 levels with 3.5 MiB (`tests/deep.rs`).
+    // Measured on `DEEP_DOCUMENT_STACK` in a debug build (`tests/deep.rs`).
     pub const MOST_DEPTH: usize = 64;
 
     /// Sets [`Self::depth`], up to [`Self::MOST_DEPTH`]: reading a schema

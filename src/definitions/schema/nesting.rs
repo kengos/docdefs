@@ -39,7 +39,7 @@ impl Level {
 
 impl Drop for Level {
     fn drop(&mut self) {
-        AROUND.set(AROUND.get() - 1);
+        AROUND.set(AROUND.get().saturating_sub(1));
     }
 }
 

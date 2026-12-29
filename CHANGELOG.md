@@ -24,8 +24,10 @@ built with `new`.
 - The functions without `_with` read under the defaults, which are what they
   were, and give the same results. `yaml::MAX_INPUT_BYTES`, `MAX_SCHEMA_DEPTH`
   and the other constants keep their values and are the defaults.
-- A typed read of `Definitions` that does not go through `parse_definitions`
-  refuses a schema nested deeper than 64 levels.
+- A typed read of `Definitions` or `Schema` that does not go through
+  `parse_definitions` (`yaml::from_str`, `yaml::from_value`, `serde_json`) refuses
+  a schema nested deeper than 64 levels (`SchemaLimits::MOST_DEPTH`), as an error
+  of that reader: `YamlErrorKind::Shape` from `docdefs::yaml`.
 - The JSON Schema of the `schema` feature describes `enum` and `displayFormats` in
   other words: the number of entries each may have is a default, not a fixed cap.
 

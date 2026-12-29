@@ -109,7 +109,10 @@ fn properties_are_read_from_a_tree_down_to_64_levels() {
             (YamlErrorKind::Shape, "schema nests deeper than 64 levels")
         );
         let traced = crate::internal::trace::<Definitions>(&tree(65)).map(|_| ());
-        assert!(traced.is_err());
+        assert_eq!(
+            traced.err().map(|traced| traced.fault),
+            Some(Fault::Custom("schema nests deeper than 64 levels".into()))
+        );
     });
 }
 
@@ -145,7 +148,34 @@ fn a_schema_alone_is_read_down_to_64_levels() {
     on_a_deep_document_stack(|| {
         let read = |of| serde_json::from_str::<Schema>(&schema(of, 0));
         assert!(read(64).is_ok());
-        assert!(read(65).is_err());
+        assert_eq!(
+            read(65).expect_err("refused").to_string(),
+            "schema nests deeper than 64 levels at line 1 column 1728"
+        );
+        let through_yaml = |of| yaml::from_str::<Schema>(&schema(of, 0));
+        assert!(through_yaml(64).is_ok());
+        let err = through_yaml(65).expect_err("refused");
+        assert_eq!(
+            err.fault.map(|fault| *fault),
+            Some(Fault::Custom("schema nests deeper than 64 levels".into()))
+        );
+    });
+}
+
+/// A document read first and typed after is refused in the same way.
+#[test]
+fn a_document_typed_after_its_read_refuses_the_65th_level() {
+    on_a_deep_document_stack(|| {
+        let typed = |of| {
+            let text = definitions(&schema(of, 0));
+            yaml::parse(&text).and_then(|document| document.typed::<Definitions>())
+        };
+        assert_eq!(levels(&typed(64).expect("64 levels")), 64);
+        let err = typed(65).expect_err("refused");
+        assert_eq!(
+            err.fault.map(|fault| *fault),
+            Some(Fault::Custom("schema nests deeper than 64 levels".into()))
+        );
     });
 }
 

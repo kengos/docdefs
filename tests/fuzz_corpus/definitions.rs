@@ -2,7 +2,8 @@
 //! any limits, definitions are what they are under the default ones or are over
 //! a limit, what is read lies inside the limits, what is refused over one does not
 //! where that can be counted, and the checks walk what is read. A typed read of
-//! its own reads the same definitions, and none of more than 64 levels.
+//! its own reads whatever `parse_definitions` reads, and nothing of more than 64
+//! levels.
 
 use crate::limits::{self, Draw, Outcome, assert_same, document, is_over, is_raised, most};
 use docdefs::yaml::Limits;

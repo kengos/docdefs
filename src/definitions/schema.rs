@@ -23,9 +23,13 @@ pub use field_type::FieldType;
 #[cfg_attr(
     doc,
     doc = "\nA schema nested deeper than 64 levels ([`SchemaLimits::MOST_DEPTH`]) is \
-           refused whatever it is read with. [`parse_definitions`](crate::parse_definitions) \
-           refuses one over the limit it is given, 16 levels by default, as an \
-           [`Error::OverLimit`](crate::Error::OverLimit) that says where.\n\n\
+           refused whatever it is read with. Read directly, that is an error of the reader \
+           with no limit named, and `docdefs::yaml` may cut its text after the path; \
+           [`parse_definitions`](crate::parse_definitions) refuses one over the limit it \
+           is given, 16 levels by default, as an \
+           [`Error::OverLimit`](crate::Error::OverLimit) that says where. One of 64 levels \
+           reads on [`DEEP_DOCUMENT_STACK`](crate::yaml::DEEP_DOCUMENT_STACK) in a debug \
+           build.\n\n\
            Build one with [`Schema::new`]: a minor version may add a field."
 )]
 #[derive(Debug, Clone, Serialize, Deserialize)]
