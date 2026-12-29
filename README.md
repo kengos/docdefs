@@ -52,10 +52,11 @@ properties:
 ```
 
 - A document that cannot be read is an `Error`, with the field path and the
-  line and column where the parser knows them.
+  line and column where they are known: `Syntax` when it is not well-formed,
+  `OverLimit` when it is over a limit (`limit` names it), and `Located` when
+  something in it breaks a rule (`reason` names the rule).
 - A document that can be read but does not fit is reported as `Finding`s,
   which are data: your program decides which are errors and how to word them.
-- An error for a NaN or an infinite number names the document but not the place.
 - `check_params_within` reports the first findings, up to the number you give,
   and counts the others in `Checked::unreported`.
 - It reports nothing, and counts nothing, when the outermost value of the params
@@ -105,7 +106,8 @@ A document near the depth limit needs up to 4 MiB of stack in a debug build
 
 Before 1.0, a minor version (0.2.0) may hold breaking changes and a patch
 version does not. A new `Error` or `Finding` variant counts as breaking, so a
-`match` over every variant is safe. `docdefs::internal` is not part of the API:
+`match` over every variant is safe. A new `Limit` or `Reason` does not, nor does
+a more exact `Reason` for what was `Reason::Shape`. `docdefs::internal` is not part of the API:
 it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Releasing
