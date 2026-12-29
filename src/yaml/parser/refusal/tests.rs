@@ -3,21 +3,26 @@
 
 use super::{Place, Refusal, RefusalKind};
 use crate::yaml::fault::Fault;
+use crate::yaml::limits::Limits;
 use crate::yaml::parser::{Read, read};
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use std::collections::BTreeMap;
 
 fn tree_refusal(input: &str) -> Refusal {
-    read(input, Read::Tree, |de| IgnoredAny::deserialize(de))
-        .map(|_| ())
-        .expect_err("the parser stops the read")
+    read(input, Read::Tree, &Limits::default(), |de| {
+        IgnoredAny::deserialize(de)
+    })
+    .map(|_| ())
+    .expect_err("the parser stops the read")
 }
 
 fn typed_refusal<T: DeserializeOwned>(input: &str) -> Refusal {
-    read(input, Read::Typed, |de| T::deserialize(de))
-        .map(|_| ())
-        .expect_err("the parser stops the read")
+    read(input, Read::Typed, &Limits::default(), |de| {
+        T::deserialize(de)
+    })
+    .map(|_| ())
+    .expect_err("the parser stops the read")
 }
 
 /// A refusal at `line` and `column` of the parser's own, with no fault.

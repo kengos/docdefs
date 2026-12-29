@@ -57,6 +57,7 @@
 //! all still reads as an empty mapping or list from the source; its tree is
 //! [`Value::Null`], which [`from_value`] refuses there.
 
+use limits::Limits;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -87,11 +88,12 @@ pub use fault::TreeError;
 pub use value::Value;
 
 /// A document that passed every check of this door: its tree, and the source
-/// it was read from, which a typed read reads again.
+/// it was read from, which a typed read reads again under the same limits.
 #[derive(Debug)]
 pub struct Document<'a> {
     source: &'a str,
     tree: Value,
+    limits: Limits,
 }
 
 impl<'a> Document<'a> {
@@ -113,16 +115,22 @@ impl<'a> Document<'a> {
     /// number. Each newtype struct counts as one more level of nesting, so a
     /// recursive one is refused before the document reaches [`MAX_DEPTH`].
     pub fn typed<T: DeserializeOwned>(&self) -> Result<T, YamlError> {
-        read::typed(self.source, &self.tree)
+        read::typed(self.source, &self.tree, &self.limits)
     }
 }
 
 /// Reads `input` through every check this door makes.
 pub fn parse(input: &str) -> Result<Document<'_>, YamlError> {
-    let tree = build::tree(input)?;
+    parse_within(input, &Limits::default())
+}
+
+/// [`parse`] under `limits`.
+fn parse_within<'a>(input: &'a str, limits: &Limits) -> Result<Document<'a>, YamlError> {
+    let tree = build::tree(input, limits)?;
     Ok(Document {
         source: input,
         tree,
+        limits: *limits,
     })
 }
 
@@ -186,6 +194,7 @@ pub fn from_value<T: DeserializeOwned>(value: &Value) -> Result<T, YamlError> {
 mod build;
 mod error;
 pub(crate) mod fault;
+mod limits;
 mod parser;
 pub(crate) mod read;
 #[cfg(test)]

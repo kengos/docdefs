@@ -6,7 +6,7 @@
 //!
 //! What the settings decide, beside the door's own refusals:
 //!
-//! - an alias replays at most [`MAX_ALIAS_EVENTS`] events in the whole
+//! - an alias replays at most [`Limits::alias_events`] events in the whole
 //!   document, however large the document is;
 //! - only `true` and `false` (also `True`, `TRUE`, …) are booleans: `yes` and
 //!   `on` stay strings;
@@ -16,67 +16,44 @@
 //!   its path. The typed read refuses one itself, because a few spellings
 //!   (`+.nan`) are a string in the tree and a NaN only for a number field;
 //! - a duplicate key reaches the visitor too, which refuses it with its path;
-//! - what the document holds in all is bounded: the content under its anchors
-//!   ([`MAX_ANCHORED_EVENTS`], [`MAX_ANCHORED_TEXT_BYTES`]), its text
-//!   ([`MAX_TEXT_BYTES`]) and its nodes ([`MAX_NODES`]). `refusal.rs`
-//!   words the refusal;
+//! - what the document holds in all is bounded by the [`Limits`] of the read:
+//!   the content under its anchors ([`Limits::anchored_values`],
+//!   [`Limits::anchored_text_bytes`]), its text ([`Limits::text_bytes`]) and
+//!   its nodes ([`Limits::nodes`]). `refusal.rs` words the refusal;
 //! - the parser's other budgets sit at or above what a document inside
 //!   [`MAX_INPUT_BYTES`] can hold, so they never refuse a document the door's
 //!   checks would read. One exception: in a typed read the parser counts a
 //!   newtype struct as a level of nesting.
 
-use super::{MAX_ALIAS_EVENTS, MAX_DEPTH, MAX_INPUT_BYTES};
+use super::MAX_INPUT_BYTES;
+use super::limits::Limits;
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy, NonFiniteFloatPolicy, Options};
 
 pub(super) use refusal::{Place, Refusal, RefusalKind};
 
-/// A few levels more than the door allows, so the door's refusal, with its
-/// path, is the one that fires.
-const PARSER_DEPTH: usize = MAX_DEPTH + 8;
-
-/// How many events the parser may copy to keep the content of anchors: a
-/// value, a key, and the start and the end of a list or a mapping are one
-/// each, for every anchor they are under. Twice [`MAX_ALIAS_EVENTS`]: a
-/// document that uses every anchor it has and is over this is over that limit
-/// too, so only one with unused anchors is refused for this alone.
-const MAX_ANCHORED_EVENTS: usize = 200_000;
-
-/// How many bytes of text a document may hold: keys and values with its
-/// aliases expanded, and expanded standard tags once where they are written.
-const MAX_TEXT_BYTES: usize = MAX_INPUT_BYTES;
-
-/// How many bytes of text the parser may copy to keep the content of anchors:
-/// text it built anew (an escape, a folded line, a block scalar) and expanded
-/// tags, for every anchor they are under.
-const MAX_ANCHORED_TEXT_BYTES: usize = MAX_INPUT_BYTES;
-
-/// How many keys, values, lists and mappings a document may hold, with its
-/// aliases expanded.
-const MAX_NODES: usize = 4_000_000;
-
-/// The parser's configuration.
-fn options(which: Read) -> Options {
+/// The parser's configuration for the read `which` under `limits`.
+pub(super) fn options(which: Read, limits: &Limits) -> Options {
     let non_finite = match which {
         Read::Tree => NonFiniteFloatPolicy::PassThrough,
         Read::Typed => NonFiniteFloatPolicy::RejectAlways,
     };
     serde_saphyr::options! {
         budget: serde_saphyr::budget! {
-            max_depth: PARSER_DEPTH,
+            max_depth: limits.parser_depth(),
             max_events: MAX_INPUT_BYTES,
-            max_nodes: MAX_NODES,
+            max_nodes: limits.nodes(),
             max_aliases: MAX_INPUT_BYTES,
             max_anchors: MAX_INPUT_BYTES,
-            max_recorded_anchor_events: MAX_ANCHORED_EVENTS,
-            max_recorded_anchor_bytes: MAX_ANCHORED_TEXT_BYTES,
-            max_total_scalar_bytes: MAX_TEXT_BYTES,
+            max_recorded_anchor_events: limits.anchored_values(),
+            max_recorded_anchor_bytes: limits.anchored_text_bytes(),
+            max_total_scalar_bytes: limits.text_bytes(),
             // One anchor referenced many times is how one style is shared;
             // the total below is the bound.
             enforce_alias_anchor_ratio: false,
         },
         alias_limits: serde_saphyr::alias_limits! {
-            max_total_replayed_events: MAX_ALIAS_EVENTS,
-            max_replay_stack_depth: PARSER_DEPTH,
+            max_total_replayed_events: limits.alias_events(),
+            max_replay_stack_depth: limits.parser_depth(),
         },
         strict_booleans: true,
         merge_keys: MergeKeyPolicy::AsOrdinary,
@@ -94,7 +71,7 @@ pub(super) enum Read {
     Typed,
 }
 
-/// Runs `f` against a deserializer over `input`.
+/// Runs `f` against a deserializer over `input`, under `limits`.
 #[expect(
     clippy::disallowed_methods,
     clippy::disallowed_types,
@@ -103,10 +80,11 @@ pub(super) enum Read {
 pub(super) fn read<'de, R>(
     input: &'de str,
     which: Read,
+    limits: &Limits,
     f: impl for<'e> FnOnce(serde_saphyr::Deserializer<'de, 'e>) -> Result<R, serde_saphyr::Error>,
 ) -> Result<R, Refusal> {
-    serde_saphyr::with_deserializer_from_str_with_options(input, options(which), f)
-        .map_err(|err| Refusal::new(&err, which))
+    serde_saphyr::with_deserializer_from_str_with_options(input, options(which, limits), f)
+        .map_err(|err| Refusal::new(&err, which, limits))
 }
 
 mod refusal;

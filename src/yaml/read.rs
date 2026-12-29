@@ -30,6 +30,7 @@
 
 use super::error::{YamlError, YamlErrorKind};
 use super::fault::{Fault, NO_LIST, NO_MAPPING, TreeError};
+use super::limits::Limits;
 use super::parser;
 use super::value::Value;
 use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
@@ -37,13 +38,18 @@ use serde::de::{DeserializeOwned, Deserializer, Error as _, IntoDeserializer, Vi
 use serde_path_to_error::{Path, Segment};
 use std::cell::Cell;
 
-/// Reads `source` into `T`. `tree` is the tree of the same source: it tells
-/// a null from the other nodes a list or a mapping is refused at.
-pub(super) fn typed<T: DeserializeOwned>(source: &str, tree: &Value) -> Result<T, YamlError> {
+/// Reads `source` into `T`. `tree` is the tree of the same source, read under
+/// the same `limits`: it tells a null from the other nodes a list or a mapping
+/// is refused at.
+pub(super) fn typed<T: DeserializeOwned>(
+    source: &str,
+    tree: &Value,
+    limits: &Limits,
+) -> Result<T, YamlError> {
     // The path of a structural failure, kept aside: the parser's error
     // type is what the read hands back.
     let path = Cell::new(None);
-    parser::read(source, parser::Read::Typed, |de| {
+    parser::read(source, parser::Read::Typed, limits, |de| {
         serde_path_to_error::deserialize(de).map_err(|err| {
             path.set(Some(err.path().clone()));
             err.into_inner()
