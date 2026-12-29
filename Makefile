@@ -5,7 +5,7 @@
 #   make <gate>    one of them: lint, test, coverage, wasm, deny, package,
 #                  fuzzcheck, msrv
 #   make mutants   the changed lines, rewritten one at a time (not in verify)
-#   make fuzz      libFuzzer over the documents and the checks (not in verify)
+#   make fuzz      libFuzzer over the reads, the checks and the writer (not in verify)
 #   make publish   what the Publish workflow runs; not for use by hand
 #
 # A gate prints one PASS or FAIL line and exits with its own code; the whole
@@ -26,7 +26,7 @@ CARGO_FUZZ_VERSION := 0.13.2
 # The ref `make mutants` compares the working tree with.
 MUTANTS_BASE ?= origin/main
 FUZZ_SECS ?= 60
-FUZZ_TARGET ?= definitions params check
+FUZZ_TARGET ?= definitions params check yaml
 
 # Everything cargo downloads and installs stays in one volume.
 CARGO_VOLUME ?= docdefs-cargo

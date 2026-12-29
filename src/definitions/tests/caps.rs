@@ -32,7 +32,7 @@ fn depth_at_the_cap_parses_and_its_params_are_checked() {
     }
     let mut found = Vec::new();
     crate::check_params(&defs, &value, &mut |finding| found.push(finding));
-    let key = (0..MAX_SCHEMA_DEPTH - 1)
+    let key = (0..15)
         .map(|level| format!("n{level}"))
         .chain(std::iter::once("leaf".to_string()))
         .collect::<Vec<_>>()
@@ -76,9 +76,9 @@ fn depth_is_refused_at_the_first_node_past_the_cap_along_either_key() {
     let past = MAX_SCHEMA_DEPTH + 1;
     assert_eq!(
         depth_refusal(&chained(past, "items")),
-        format!("properties.a{}", ".items".repeat(MAX_SCHEMA_DEPTH))
+        format!("properties.a{}", ".items".repeat(16))
     );
-    let expected = format!("properties.a{}", ".properties.a".repeat(MAX_SCHEMA_DEPTH));
+    let expected = format!("properties.a{}", ".properties.a".repeat(16));
     assert_eq!(
         depth_refusal(&chained(past, "properties")),
         Echo::from(expected).as_str()

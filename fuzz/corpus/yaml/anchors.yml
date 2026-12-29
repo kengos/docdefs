@@ -1,0 +1,6 @@
+base: &base {size: 9, name: "tab\t", tags: [a, b]}
+small: &small !!str 5
+rows:
+  - *base
+  - [*small, *small, *base]
+"<<": *base
