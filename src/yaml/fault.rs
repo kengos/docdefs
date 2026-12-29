@@ -13,6 +13,7 @@
 //!
 //! It also holds the wording that the door and the parser's refusals share.
 
+use crate::echo::Echo;
 use serde::de::{self, value::Error as SerdeError};
 use std::fmt;
 
@@ -72,9 +73,9 @@ impl Fault {
 
 /// The error of the tree's `Deserializer` (`&Value` implements serde's
 /// `Deserializer`, so this is public; what it keeps is the crate's own).
-/// It displays in serde's own wording, which quotes the document unbounded
-/// and unsanitized: [`super::from_value`] turns it into a [`super::YamlError`],
-/// which is safe to show.
+/// It displays in serde's own wording, through an [`Echo`], so it is safe to
+/// show. Its `Debug` form is not cut. [`super::from_value`] turns it into a
+/// [`super::YamlError`], which has the path too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeError {
     pub(crate) fault: Fault,
@@ -101,7 +102,7 @@ impl TreeError {
 
 impl fmt::Display for TreeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
+        fmt::Display::fmt(&Echo::from(&self.message), f)
     }
 }
 
