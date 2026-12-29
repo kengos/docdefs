@@ -44,6 +44,7 @@ mod echo;
 mod error;
 #[doc(hidden)]
 pub mod internal;
+mod limit;
 mod params;
 mod read;
 #[cfg(feature = "schema")]
@@ -63,6 +64,7 @@ pub use definitions::{
 };
 pub use echo::{Echo, MAX_ECHO, MAX_INLINE_ECHO, MAX_MESSAGE, sanitize, sanitize_marked};
 pub use error::Error;
+pub use limit::Limit;
 pub use params::{is_blank, parse_params, resolve_path};
 
 /// The README's example, compiled and run with the doctests.
