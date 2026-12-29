@@ -4,21 +4,13 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+// For the links in the doc comments below.
+#[cfg(doc)]
+use super::limits::{MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES};
+
 mod field_type;
 
 pub use field_type::FieldType;
-
-/// Deepest object/array nesting a definitions schema may declare.
-pub const MAX_SCHEMA_DEPTH: usize = 16;
-/// Total schema nodes (properties + items) a definitions file may declare.
-pub const MAX_SCHEMA_NODES: usize = 4096;
-/// Longest `enum` list a single schema node may declare.
-pub const MAX_ENUM_VALUES: usize = 256;
-/// Longest `displayFormats` list a single schema node may declare.
-pub const MAX_DISPLAY_FORMATS: usize = 256;
-/// Longest key path (`order.lines.name`) of a definitions schema, in
-/// characters: the names joined with `.`. The `items` of an array adds nothing.
-pub const MAX_KEY_PATH: usize = 1000;
 
 /// One schema node: a params value's declared shape plus the authoring
 /// metadata the Designer/AI read (title, example, display formats).

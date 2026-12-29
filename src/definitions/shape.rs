@@ -1,6 +1,7 @@
 //! Structural checks over a definitions schema: the root must be an
-//! object, nesting/node/key-path/`enum`/`displayFormats` caps hold, and
-//! structural keys sit on the right base types (serde can't express those conditionals).
+//! object, the nesting/node/key-path/`enum`/`displayFormats` caps it is given
+//! ([`SchemaLimits`]) hold, and structural keys sit on the right base types
+//! (serde can't express those conditionals).
 //!
 //! The nesting cap is the one check made BEFORE the typed parse, on the
 //! pass-1 tree ([`check_depth`]): a `Schema` nests through `properties`
@@ -9,19 +10,18 @@
 //! an error. The rest run after it, over the parsed [`Definitions`].
 
 use super::Definitions;
-use super::schema::{
-    MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema,
-    SchemaType,
-};
+use super::limits::SchemaLimits;
+use super::schema::{Schema, SchemaType};
 use crate::echo::Echo;
 use crate::error::Error;
 use crate::yaml::Value;
 use crate::yaml::trail::Trail;
 use std::collections::BTreeMap;
 
-/// Walk state: the running node budget, and the node the walk is at.
-#[derive(Default)]
+/// Walk state: the limits, the running node count, and the node the walk is
+/// at.
 struct Walk<'a> {
+    limits: &'a SchemaLimits,
     nodes: usize,
     trail: Trail<'a>,
     /// The characters of the key path at the node, `None` above the first
@@ -32,7 +32,7 @@ struct Walk<'a> {
 
 /// Checks the parsed definitions' shape; any violation is a located
 /// parse error (line 0 — the path names the offending schema node).
-pub(super) fn check_shape(defs: &Definitions) -> Result<(), Error> {
+pub(super) fn check_shape(defs: &Definitions, limits: &SchemaLimits) -> Result<(), Error> {
     if defs.schema_type != SchemaType::Object {
         let mut trail = Trail::default();
         trail.push_key("type");
@@ -41,37 +41,48 @@ pub(super) fn check_shape(defs: &Definitions) -> Result<(), Error> {
             "the definitions root must be `type: object` with `properties`",
         ));
     }
-    let mut walk = Walk::default();
+    let mut walk = Walk {
+        limits,
+        nodes: 0,
+        trail: Trail::default(),
+        key_path: None,
+    };
     walk.trail.push_key("required");
     check_required_declared(&walk.trail, &defs.required, &defs.properties)?;
     walk.trail.pop();
     check_properties(&mut walk, &defs.properties)
 }
 
-/// Refuses a schema nested deeper than [`MAX_SCHEMA_DEPTH`], on the pass-1
+/// Refuses a schema nested deeper than `limits` allow, on the pass-1
 /// tree. It walks exactly what the typed parse would descend — a node's
 /// `items`, then its `properties` in key order, as the parsed `BTreeMap`
 /// iterates them — so the first path it reports is the one the post-parse
 /// walk reported when the cap lived there. Being a pass of its own ahead of
 /// the typed parse, it also wins over every other schema error: a file both
 /// too deep and over the node or enum cap (or mistyped) reports the depth.
-pub(super) fn check_depth(raw: &Value) -> Result<(), Error> {
-    for_each_property(raw, &mut Trail::default(), 1)
+pub(super) fn check_depth(raw: &Value, limits: &SchemaLimits) -> Result<(), Error> {
+    for_each_property(raw, &mut Trail::default(), 1, limits)
 }
 
-fn depth_node<'a>(node: &'a Value, trail: &mut Trail<'a>, depth: usize) -> Result<(), Error> {
-    if depth > MAX_SCHEMA_DEPTH {
+fn depth_node<'a>(
+    node: &'a Value,
+    trail: &mut Trail<'a>,
+    depth: usize,
+    limits: &SchemaLimits,
+) -> Result<(), Error> {
+    let most = limits.depth();
+    if depth > most {
         return Err(err(
             trail,
-            &format!("schema nests deeper than {MAX_SCHEMA_DEPTH} levels"),
+            &format!("schema nests deeper than {most} levels"),
         ));
     }
     if let Some(items) = node.get("items") {
         trail.push_key("items");
-        depth_node(items, trail, depth + 1)?;
+        depth_node(items, trail, depth + 1, limits)?;
         trail.pop();
     }
-    for_each_property(node, trail, depth + 1)
+    for_each_property(node, trail, depth + 1, limits)
 }
 
 /// Every schema under `node`'s `properties`, in key order.
@@ -79,6 +90,7 @@ fn for_each_property<'a>(
     node: &'a Value,
     trail: &mut Trail<'a>,
     depth: usize,
+    limits: &SchemaLimits,
 ) -> Result<(), Error> {
     let Some(Value::Mapping(props)) = node.get("properties") else {
         return Ok(());
@@ -88,7 +100,7 @@ fn for_each_property<'a>(
     trail.push_key("properties");
     for (name, child) in named {
         trail.push_key(name);
-        depth_node(child, trail, depth)?;
+        depth_node(child, trail, depth, limits)?;
         trail.pop();
     }
     trail.pop();
@@ -114,24 +126,31 @@ fn check_properties<'a>(
 }
 
 fn check_node<'a>(walk: &mut Walk<'a>, schema: &'a Schema) -> Result<(), Error> {
+    let limits = walk.limits;
     walk.nodes += 1;
-    if walk.nodes > MAX_SCHEMA_NODES {
+    if walk.nodes > limits.nodes() {
         return Err(err(
             &walk.trail,
-            &format!("definitions declare more than {MAX_SCHEMA_NODES} schema nodes"),
+            &format!(
+                "definitions declare more than {} schema nodes",
+                limits.nodes()
+            ),
         ));
     }
-    if walk.key_path.is_some_and(|len| len > MAX_KEY_PATH) {
+    if walk.key_path.is_some_and(|len| len > limits.key_path()) {
         return Err(err(
             &walk.trail,
-            &format!("a key path is longer than {MAX_KEY_PATH} characters"),
+            &format!("a key path is longer than {} characters", limits.key_path()),
         ));
     }
-    check_enum_entries(&walk.trail, schema)?;
-    if schema.display_formats.len() > MAX_DISPLAY_FORMATS {
+    check_enum_entries(&walk.trail, schema, limits)?;
+    if schema.display_formats.len() > limits.display_formats() {
         return Err(err(
             &walk.trail,
-            &format!("`displayFormats` lists more than {MAX_DISPLAY_FORMATS} formats"),
+            &format!(
+                "`displayFormats` lists more than {} formats",
+                limits.display_formats()
+            ),
         ));
     }
     let is_object = schema.schema_type == SchemaType::Object;
@@ -161,14 +180,18 @@ fn check_node<'a>(walk: &mut Walk<'a>, schema: &'a Schema) -> Result<(), Error> 
 /// scalar value: a labeled container could never match a params value
 /// (membership is checked for scalar-typed fields only), so accepting one
 /// would promise a label that can never render.
-fn check_enum_entries(trail: &Trail<'_>, schema: &Schema) -> Result<(), Error> {
+fn check_enum_entries(
+    trail: &Trail<'_>,
+    schema: &Schema,
+    limits: &SchemaLimits,
+) -> Result<(), Error> {
     let Some(values) = &schema.enum_values else {
         return Ok(());
     };
-    if values.len() > MAX_ENUM_VALUES {
+    if values.len() > limits.enum_values() {
         return Err(err(
             trail,
-            &format!("`enum` lists more than {MAX_ENUM_VALUES} values"),
+            &format!("`enum` lists more than {} values", limits.enum_values()),
         ));
     }
     for entry in values {

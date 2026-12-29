@@ -12,6 +12,7 @@ One crate that reads and checks `definitions.yml` and `params.json`. Every
 | `src/error.rs` | `Error`, and how a refusal of the reader becomes one |
 | `src/read.rs` | the two steps every read takes: `document`, `typed` |
 | `src/definitions.rs`, `src/definitions/` | the wire types, `parse_definitions`, the depth, node, key-path, `enum` and `displayFormats` caps |
+| `src/definitions/limits.rs` | the public limits of a schema and `SchemaLimits`, which hands them to the checks of `shape.rs` |
 | `src/params.rs` | `parse_params`, `resolve_path`, `is_blank` |
 | `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params_within`, `Finding`; `key.rs` is how a finding's key is written, `params.rs` walks the params and `params/constraints.rs` checks one value |
 | `src/echo.rs` | `Echo`: bounded, sanitized quotation of input |

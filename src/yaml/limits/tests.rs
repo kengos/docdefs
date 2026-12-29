@@ -250,9 +250,15 @@ fn a_typed_read_keeps_to_the_limits_its_document_was_read_under() {
         ..parse("[&a 1, *a, *a]").expect("the default limits read it")
     };
     let err = lowered.typed::<Vec<u8>>().expect_err("one alias too many");
-    assert!(
-        err.message
-            .contains("alias replay limit exceeded: total_replayed_events=2 > 1"),
-        "{err:?}"
+    assert_eq!(
+        err,
+        YamlError {
+            path: Some(Echo::from(".")),
+            ..refusal(
+                YamlErrorKind::Shape,
+                5,
+                "alias replay limit exceeded: total_replayed_events=2 > 1 at line 1, column 5"
+            )
+        }
     );
 }
