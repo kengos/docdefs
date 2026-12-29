@@ -3,12 +3,13 @@
 //! nothing above it.
 //!
 //! The two reads tell different refusals apart. The tree read tells a local tag
-//! from everything else, and words the limits of [`super`]. The typed read runs
-//! on a document the tree read has passed, so it keeps what the target type
-//! refused, as a [`Fault`] when `serde` reported it.
+//! from everything else, and words the limits of the read ([`Limits`]). The
+//! typed read runs on a document the tree read has passed, so it keeps what the
+//! target type refused, as a [`Fault`] when `serde` reported it.
 
-use super::{MAX_ANCHORED_EVENTS, MAX_ANCHORED_TEXT_BYTES, MAX_NODES, MAX_TEXT_BYTES, Read};
+use super::Read;
 use crate::yaml::fault::{Fault, NO_LIST, NO_MAPPING, NON_FINITE};
+use crate::yaml::limits::Limits;
 use serde_saphyr::budget::BudgetBreach;
 
 /// Why the parser stopped a read.
@@ -53,15 +54,15 @@ pub(in crate::yaml) struct Place {
     reason = "the door itself: the one place the parser's error is read"
 )]
 impl Refusal {
-    /// What `err`, which stopped the read `which`, says.
-    pub(super) fn new(err: &serde_saphyr::Error, which: Read) -> Self {
+    /// What `err`, which stopped the read `which` under `limits`, says.
+    pub(super) fn new(err: &serde_saphyr::Error, which: Read, limits: &Limits) -> Self {
         match which {
-            Read::Tree => Self::of_tree(err),
+            Read::Tree => Self::of_tree(err, limits),
             Read::Typed => Self::of_typed(err),
         }
     }
 
-    fn of_tree(err: &serde_saphyr::Error) -> Self {
+    fn of_tree(err: &serde_saphyr::Error, limits: &Limits) -> Self {
         let place = place_of(err);
         let (kind, message) = match err.original_error() {
             serde_saphyr::Error::UnsupportedTag { .. } => (
@@ -69,7 +70,7 @@ impl Refusal {
                 "local YAML tags (`!name`) are not supported".to_owned(),
             ),
             _ => {
-                let message = match limit_reason(err) {
+                let message = match limit_reason(err, limits) {
                     Some(reason) => with_place(&reason, place),
                     None => err.to_string(),
                 };
@@ -145,28 +146,32 @@ fn place_of(err: &serde_saphyr::Error) -> Option<Place> {
     })
 }
 
-/// Why the parser refused a document over one of the limits it is set to;
+/// Why the parser refused a document over one of the `limits` it is set to;
 /// `None` for any other error.
 #[expect(
     clippy::disallowed_types,
     reason = "the door itself: the parser's error is read for the limit it names"
 )]
-fn limit_reason(err: &serde_saphyr::Error) -> Option<String> {
+fn limit_reason(err: &serde_saphyr::Error, limits: &Limits) -> Option<String> {
     match err.budget_breach() {
         Some(BudgetBreach::RecordedAnchorEvents { .. }) => Some(format!(
-            "the anchors (&name) of the document hold more than {MAX_ANCHORED_EVENTS} values in \
-             all; anchor less content, or remove the anchors that no alias uses"
+            "the anchors (&name) of the document hold more than {} values in all; \
+             anchor less content, or remove the anchors that no alias uses",
+            limits.anchored_values()
         )),
         Some(BudgetBreach::ScalarBytes { .. }) => Some(format!(
-            "the text of the document, aliases expanded, is over {MAX_TEXT_BYTES} bytes in all"
+            "the text of the document, aliases expanded, is over {} bytes in all",
+            limits.text_bytes()
         )),
         Some(BudgetBreach::RecordedAnchorBytes { .. }) => Some(format!(
-            "the text under the anchors (&name) of the document is over \
-             {MAX_ANCHORED_TEXT_BYTES} bytes in all"
+            "the text under the anchors (&name) of the document is over {} \
+             bytes in all",
+            limits.anchored_text_bytes()
         )),
         Some(BudgetBreach::Nodes { .. }) => Some(format!(
-            "the document holds more than {MAX_NODES} keys, values, lists and mappings in all, \
-             aliases expanded"
+            "the document holds more than {} keys, values, lists and mappings in all, \
+             aliases expanded",
+            limits.nodes()
         )),
         _ => None,
     }

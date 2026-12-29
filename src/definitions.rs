@@ -14,18 +14,20 @@
 use crate::error::Error;
 use crate::read;
 use crate::yaml::Document;
+use limits::SchemaLimits;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod limits;
 mod schema;
 mod shape;
 #[cfg(test)]
 mod tests;
 
-pub use schema::{
-    EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES,
-    MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType,
+pub use limits::{
+    MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES,
 };
+pub use schema::{EnumEntry, FieldType, FormatVariant, LabeledEnumValue, Schema, SchemaType};
 
 /// Top-level definitions document: the root object schema. Unknown keys
 /// are parse errors (like the template wire): a mistyped top-level key is
@@ -76,8 +78,13 @@ pub fn parse_definitions(input: &str) -> Result<Definitions, Error> {
 /// [`parse_definitions`] over a document that [`crate::yaml::parse`] has
 /// already read, for a caller that also looks at its tree.
 pub fn read_definitions(doc: &Document<'_>) -> Result<Definitions, Error> {
-    shape::check_depth(doc.tree())?;
+    read_within(doc, &SchemaLimits::default())
+}
+
+/// [`read_definitions`] under `limits`.
+fn read_within(doc: &Document<'_>, limits: &SchemaLimits) -> Result<Definitions, Error> {
+    shape::check_depth(doc.tree(), limits)?;
     let defs: Definitions = read::typed(doc, "definitions")?;
-    shape::check_shape(&defs)?;
+    shape::check_shape(&defs, limits)?;
     Ok(defs)
 }

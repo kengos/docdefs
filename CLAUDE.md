@@ -8,9 +8,11 @@ One crate that reads and checks `definitions.yml` and `params.json`. Every
 | Where | What |
 | --- | --- |
 | `src/yaml.rs`, `src/yaml/` | the YAML/JSON reader and writer; the only code that calls serde-saphyr (clippy.toml enforces it) |
+| `src/yaml/limits.rs` | `Limits`: the limits of one read, their default, and the values that follow from them; `parser.rs` sets the parser to them |
 | `src/error.rs` | `Error`, and how a refusal of the reader becomes one |
 | `src/read.rs` | the two steps every read takes: `document`, `typed` |
 | `src/definitions.rs`, `src/definitions/` | the wire types, `parse_definitions`, the depth, node, key-path, `enum` and `displayFormats` caps |
+| `src/definitions/limits.rs` | the public limits of a schema and `SchemaLimits`, which hands them to the checks of `shape.rs` |
 | `src/params.rs` | `parse_params`, `resolve_path`, `is_blank` |
 | `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params_within`, `Finding`; `key.rs` is how a finding's key is written, `params.rs` walks the params and `params/constraints.rs` checks one value |
 | `src/echo.rs` | `Echo`: bounded, sanitized quotation of input |

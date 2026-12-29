@@ -11,10 +11,10 @@
 
 use super::error::{YamlError, YamlErrorKind};
 use super::fault::NON_FINITE;
+use super::limits::Limits;
 use super::parser;
 use super::trail::Trail;
 use super::value::Value;
-use super::{MAX_DEPTH, MAX_INPUT_BYTES};
 use key::Key;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::cell::RefCell;
@@ -36,21 +36,24 @@ enum Segment {
 
 type State = RefCell<Stop>;
 
-/// Reads `input` into a checked tree.
-pub(super) fn tree(input: &str) -> Result<Value, YamlError> {
-    if input.len() > MAX_INPUT_BYTES {
+/// Reads `input` into a checked tree, under `limits`.
+pub(super) fn tree(input: &str, limits: &Limits) -> Result<Value, YamlError> {
+    if input.len() > limits.input_bytes() {
         let message = format!(
-            "the input is {} bytes, over the {MAX_INPUT_BYTES}-byte input cap",
-            input.len()
+            "the input is {} bytes, over the {}-byte input cap",
+            input.len(),
+            limits.input_bytes()
         );
         return Err(YamlError::new(YamlErrorKind::TooLarge, message));
     }
     let state = State::default();
     let node = Node {
         state: &state,
+        limits,
         depth: 0,
     };
-    parser::read(input, parser::Read::Tree, |de| node.deserialize(de)).map_err(|parser_refusal| {
+    let read = parser::read(input, parser::Read::Tree, limits, |de| node.deserialize(de));
+    read.map_err(|parser_refusal| {
         let stop = state.into_inner();
         match stop.refusal {
             Some((kind, message)) => YamlError::new(kind, message)
@@ -97,19 +100,21 @@ fn blame<E>(state: &State, segment: Segment, error: E) -> E {
 #[derive(Clone, Copy)]
 struct Node<'s> {
     state: &'s State,
+    limits: &'s Limits,
     depth: usize,
 }
 
 impl<'s> Node<'s> {
     /// The visitor for a child of this node, which is a collection.
     fn enter<E: de::Error>(self) -> Result<Node<'s>, E> {
-        if self.depth >= MAX_DEPTH {
-            let message = format!("the document nests deeper than {MAX_DEPTH} levels");
+        let most = self.limits.depth();
+        if self.depth >= most {
+            let message = format!("the document nests deeper than {most} levels");
             return Err(refuse(self.state, YamlErrorKind::TooDeep, message));
         }
         Ok(Node {
-            state: self.state,
             depth: self.depth + 1,
+            ..self
         })
     }
 }
