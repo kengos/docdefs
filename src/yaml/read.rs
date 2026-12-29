@@ -49,10 +49,11 @@ pub(super) fn typed<T: DeserializeOwned>(source: &str, tree: &Value) -> Result<T
             err.into_inner()
         })
     })
-    .map_err(|err| {
+    .map_err(|refusal| {
         let path: Option<Path> = path.take();
         let at_null = path.as_ref().and_then(|path| node_at(tree, path)) == Some(&Value::Null);
-        YamlError::of_typed_read(&err, path.map(|path| path.to_string()), at_null)
+        let refusal = if at_null { refusal.at_null() } else { refusal };
+        YamlError::from_refusal(refusal, || path.map(|path| path.to_string()))
     })
 }
 

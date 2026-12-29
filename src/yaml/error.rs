@@ -1,12 +1,10 @@
 //! What the YAML door reports when it refuses a document, or cannot write
 //! a value out.
 
-use super::fault::{Fault, NO_LIST, NO_MAPPING};
+use super::fault::Fault;
+use super::parser::{Place, Refusal, RefusalKind};
 use crate::echo::Echo;
 use thiserror::Error;
-
-/// The rule a refused NaN or infinity broke.
-pub(super) const NON_FINITE: &str = "NaN and infinity are not allowed";
 
 /// Why the door refused a document, or could not write a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,71 +105,27 @@ impl YamlError {
         self
     }
 
-    /// A refusal the parser made on its own: a local tag, or anything else
-    /// (not well-formed, a standard tag it cannot read, a limit it counts).
-    /// `path` spells where the read stopped, for the refusal that sits at a
-    /// node (a tag); a syntax error is located by line/column alone.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the door itself: the parser's error is classified here"
-    )]
-    pub(super) fn from_parser(err: &serde_saphyr::Error, path: impl FnOnce() -> String) -> Self {
-        let error = match err.original_error() {
-            serde_saphyr::Error::UnsupportedTag { .. } => YamlError::new(
-                YamlErrorKind::Tag,
-                "local YAML tags (`!name`) are not supported",
-            )
-            .at_path(path()),
-            _ => {
-                let message = match super::parser::limit_reason(err) {
-                    Some(reason) => with_place(&reason, err),
-                    None => err.to_string(),
-                };
-                YamlError::new(YamlErrorKind::Syntax, message)
-            }
-        };
-        error.located(err)
-    }
-
-    /// A structural failure of a typed read of the source: `path` is the
-    /// failure's path from `serde_path_to_error` (`None` when the read failed
-    /// after the value was complete, e.g. on trailing content). The message
-    /// starts with the path below the root, the way `YamlError`'s one-line
-    /// display shows a path. `at_null` says that the node there is a null: a
-    /// list or a mapping refused at one gets a message with what to write.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the door itself: the parser's error is read for its message, kind and location"
-    )]
-    pub(super) fn of_typed_read(
-        err: &serde_saphyr::Error,
-        path: Option<String>,
-        at_null: bool,
-    ) -> Self {
-        use serde_saphyr::Error as E;
-        let reason = match err.original_error() {
-            E::NonFiniteFloat { value, .. } => {
-                let message = format!("the number `{value}` is not finite; {NON_FINITE}");
-                return YamlError::new(YamlErrorKind::NonFinite, message)
-                    .located(err)
-                    .at_path_if(path);
-            }
-            E::Unexpected { expected, .. } if at_null && *expected == "sequence start" => {
-                with_place(NO_LIST, err)
-            }
-            E::Unexpected { expected, .. } if at_null && *expected == "mapping start" => {
-                with_place(NO_MAPPING, err)
-            }
-            _ => err.to_string(),
-        };
+    /// The refusal of a read the parser stopped. `path` spells where the read
+    /// stopped (`None` when it failed after the value was complete, e.g. on
+    /// trailing content). A document the parser cannot read is located by
+    /// line/column alone, so its path is never spelled.
+    ///
+    /// The message of a structural failure starts with the path below the
+    /// root, the way `YamlError`'s one-line display shows a path.
+    pub(super) fn from_refusal(refusal: Refusal, path: impl FnOnce() -> Option<String>) -> Self {
+        let kind = kind_of(refusal.kind);
+        let path = (kind != YamlErrorKind::Syntax).then(path).flatten();
         let message = match path.as_deref() {
-            Some(at) if at != "." => format!("{at}: {reason}"),
-            _ => reason,
+            Some(at) if kind == YamlErrorKind::Shape && at != "." => {
+                format!("{at}: {}", refusal.message)
+            }
+            _ => refusal.message,
         };
-        YamlError::new(YamlErrorKind::Shape, message)
-            .with_fault(super::fault::of_parser(err))
-            .located(err)
-            .at_path_if(path)
+        let mut error = YamlError::new(kind, message)
+            .with_fault(refusal.fault)
+            .located(refusal.place);
+        error.path = path.map(Echo::from);
+        error
     }
 
     pub(super) fn at_path(mut self, path: String) -> Self {
@@ -179,34 +133,24 @@ impl YamlError {
         self
     }
 
-    pub(super) fn at_path_if(mut self, path: Option<String>) -> Self {
-        self.path = path.map(Echo::from);
-        self
-    }
-
     /// Takes the parser's location, when it has one.
-    #[expect(
-        clippy::disallowed_types,
-        reason = "the door itself: the parser's error is read for its location here"
-    )]
-    pub(super) fn located(mut self, err: &serde_saphyr::Error) -> Self {
-        if let Some(loc) = err.location() {
-            self.line = usize::try_from(loc.line()).unwrap_or(usize::MAX);
-            self.column = usize::try_from(loc.column()).unwrap_or(usize::MAX);
+    pub(super) fn located(mut self, place: Option<Place>) -> Self {
+        if let Some(at) = place {
+            self.line = at.line;
+            self.column = at.column;
         }
         self
     }
 }
 
-/// `reason`, followed by the place the parser stopped at, as its own messages
-/// end.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the door itself: the parser's error is read for its location here"
-)]
-fn with_place(reason: &str, err: &serde_saphyr::Error) -> String {
-    let at = err.location().map_or_else(String::new, |at| {
-        format!(" at line {}, column {}", at.line(), at.column())
-    });
-    format!("{reason}{at}")
+/// What the door calls a read the parser stopped.
+fn kind_of(refusal: RefusalKind) -> YamlErrorKind {
+    match refusal {
+        RefusalKind::Unreadable => YamlErrorKind::Syntax,
+        RefusalKind::LocalTag => YamlErrorKind::Tag,
+        RefusalKind::NonFinite => YamlErrorKind::NonFinite,
+        RefusalKind::NotAList | RefusalKind::NotAMapping | RefusalKind::Mismatch => {
+            YamlErrorKind::Shape
+        }
+    }
 }

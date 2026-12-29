@@ -9,7 +9,8 @@
 //! gathered as the error unwinds through each enclosing collection, so it
 //! costs nothing unless something is refused.
 
-use super::error::{NON_FINITE, YamlError, YamlErrorKind};
+use super::error::{YamlError, YamlErrorKind};
+use super::fault::NON_FINITE;
 use super::parser;
 use super::trail::Trail;
 use super::value::Value;
@@ -49,14 +50,14 @@ pub(super) fn tree(input: &str) -> Result<Value, YamlError> {
         state: &state,
         depth: 0,
     };
-    parser::read(input, parser::Read::Tree, |de| node.deserialize(de)).map_err(|err| {
+    parser::read(input, parser::Read::Tree, |de| node.deserialize(de)).map_err(|parser_refusal| {
         let stop = state.into_inner();
         match stop.refusal {
             Some((kind, message)) => YamlError::new(kind, message)
                 .at_path(spell(&stop.segments))
-                .located(&err),
+                .located(parser_refusal.place),
             // The parser's own refusal of a local tag sits at a node too.
-            None => YamlError::from_parser(&err, || spell(&stop.segments)),
+            None => YamlError::from_refusal(parser_refusal, || Some(spell(&stop.segments))),
         }
     })
 }

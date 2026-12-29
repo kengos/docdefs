@@ -1,6 +1,9 @@
 //! The parser crate, configured once: every read of the door (the tree and
 //! the typed read) goes through [`read`], so both see the same YAML.
 //!
+//! A read that stops comes back as a [`Refusal`]: the parser's own error type
+//! does not leave this module.
+//!
 //! What the settings decide, beside the door's own refusals:
 //!
 //! - an alias replays at most [`MAX_ALIAS_EVENTS`] events in the whole
@@ -15,7 +18,7 @@
 //! - a duplicate key reaches the visitor too, which refuses it with its path;
 //! - what the document holds in all is bounded: the content under its anchors
 //!   ([`MAX_ANCHORED_EVENTS`], [`MAX_ANCHORED_TEXT_BYTES`]), its text
-//!   ([`MAX_TEXT_BYTES`]) and its nodes ([`MAX_NODES`]). [`limit_reason`]
+//!   ([`MAX_TEXT_BYTES`]) and its nodes ([`MAX_NODES`]). `refusal.rs`
 //!   words the refusal;
 //! - the parser's other budgets sit at or above what a document inside
 //!   [`MAX_INPUT_BYTES`] can hold, so they never refuse a document the door's
@@ -23,8 +26,9 @@
 //!   newtype struct as a level of nesting.
 
 use super::{MAX_ALIAS_EVENTS, MAX_DEPTH, MAX_INPUT_BYTES};
-use serde_saphyr::budget::BudgetBreach;
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy, NonFiniteFloatPolicy, Options};
+
+pub(super) use refusal::{Place, Refusal, RefusalKind};
 
 /// A few levels more than the door allows, so the door's refusal, with its
 /// path, is the one that fires.
@@ -49,33 +53,6 @@ const MAX_ANCHORED_TEXT_BYTES: usize = MAX_INPUT_BYTES;
 /// How many keys, values, lists and mappings a document may hold, with its
 /// aliases expanded.
 const MAX_NODES: usize = 4_000_000;
-
-/// Why the parser refused a document over one of the limits above; `None` for
-/// any other error.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the door itself: the parser's error is read for the limit it names"
-)]
-pub(super) fn limit_reason(err: &serde_saphyr::Error) -> Option<String> {
-    match err.budget_breach() {
-        Some(BudgetBreach::RecordedAnchorEvents { .. }) => Some(format!(
-            "the anchors (&name) of the document hold more than {MAX_ANCHORED_EVENTS} values in \
-             all; anchor less content, or remove the anchors that no alias uses"
-        )),
-        Some(BudgetBreach::ScalarBytes { .. }) => Some(format!(
-            "the text of the document, aliases expanded, is over {MAX_TEXT_BYTES} bytes in all"
-        )),
-        Some(BudgetBreach::RecordedAnchorBytes { .. }) => Some(format!(
-            "the text under the anchors (&name) of the document is over \
-             {MAX_ANCHORED_TEXT_BYTES} bytes in all"
-        )),
-        Some(BudgetBreach::Nodes { .. }) => Some(format!(
-            "the document holds more than {MAX_NODES} keys, values, lists and mappings in all, \
-             aliases expanded"
-        )),
-        _ => None,
-    }
-}
 
 /// The parser's configuration.
 fn options(which: Read) -> Options {
@@ -111,6 +88,7 @@ fn options(which: Read) -> Options {
 }
 
 /// Which read of the door is running.
+#[derive(Clone, Copy)]
 pub(super) enum Read {
     Tree,
     Typed,
@@ -126,6 +104,9 @@ pub(super) fn read<'de, R>(
     input: &'de str,
     which: Read,
     f: impl for<'e> FnOnce(serde_saphyr::Deserializer<'de, 'e>) -> Result<R, serde_saphyr::Error>,
-) -> Result<R, serde_saphyr::Error> {
+) -> Result<R, Refusal> {
     serde_saphyr::with_deserializer_from_str_with_options(input, options(which), f)
+        .map_err(|err| Refusal::new(&err, which))
 }
+
+mod refusal;

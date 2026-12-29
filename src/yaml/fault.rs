@@ -6,13 +6,18 @@
 //! `Deserializer`: it keeps that kind and its operands as a [`Fault`], and
 //! its message in `serde`'s own wording (a null read as a list or a mapping
 //! aside), so a caller can compare two failures
-//! without matching their text. [`of_parser`] reads the same kinds off the
-//! parser's error, which keeps them as it rewords them, so a failure read from
-//! the source and one read from the tree compare equal when they are the same.
+//! without matching their text. `parser/refusal.rs` reads the same kinds off
+//! the parser's error, which keeps them as it rewords them, so a failure read
+//! from the source and one read from the tree compare equal when they are the
+//! same.
+//!
+//! It also holds the wording that the door and the parser's refusals share.
 
 use serde::de::{self, value::Error as SerdeError};
 use std::fmt;
 
+/// The rule a refused NaN or infinity broke.
+pub(super) const NON_FINITE: &str = "NaN and infinity are not allowed";
 /// Why a null is refused where a list is read.
 pub(super) const NO_LIST: &str =
     "a list is needed here, but there is no value (an empty list is `[]`)";
@@ -63,53 +68,6 @@ impl Fault {
             _ => None,
         }
     }
-}
-
-/// The kind of a failure the parser reported for a typed read, when it is
-/// one `serde` reports. `None` for the parser's own errors.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the door itself: the parser's error is read for what serde failed on"
-)]
-pub(super) fn of_parser(err: &serde_saphyr::Error) -> Option<Fault> {
-    use serde_saphyr::Error as E;
-    Some(match err.original_error() {
-        E::Message { msg, .. } => Fault::Custom(msg.clone()),
-        E::SerdeInvalidType {
-            unexpected,
-            expected,
-            ..
-        } => Fault::InvalidType {
-            unexpected: unexpected.clone(),
-            expected: expected.clone(),
-        },
-        E::SerdeInvalidValue {
-            unexpected,
-            expected,
-            ..
-        } => Fault::InvalidValue {
-            unexpected: unexpected.clone(),
-            expected: expected.clone(),
-        },
-        E::SerdeInvalidLength { len, expected, .. } => Fault::InvalidLength {
-            len: *len,
-            expected: expected.clone(),
-        },
-        E::SerdeUnknownVariant {
-            variant, expected, ..
-        } => Fault::UnknownVariant {
-            variant: variant.clone(),
-            expected: expected.clone(),
-        },
-        E::SerdeUnknownField {
-            field, expected, ..
-        } => Fault::UnknownField {
-            field: field.clone(),
-            expected: expected.clone(),
-        },
-        E::SerdeMissingField { field, .. } => Fault::MissingField((*field).to_owned()),
-        _ => return None,
-    })
 }
 
 /// The error of the tree's `Deserializer` (`&Value` implements serde's

@@ -7,8 +7,10 @@ too-many-lines-threshold = 150
 # writes YAML: every refusal that does not depend on the document (input
 # size, depth, duplicate and non-string keys, non-finite numbers, local tags)
 # is made there, and the parser can be replaced in one module. A direct call
-# to the parser crate would skip all of it. Only src/yaml/ calls
-# it, each use under an `#[expect(…, reason = …)]`.
+# to the parser crate would skip all of it. Only src/yaml/parser.rs, with
+# src/yaml/parser/, reads with it and looks inside its error, and only
+# src/yaml/write.rs writes with it, each use under an
+# `#[expect(…, reason = …)]`.
 disallowed-methods = [
     { path = "serde_saphyr::from_str", reason = "read YAML through docdefs::yaml" },
     { path = "serde_saphyr::from_str_with_options", reason = "read YAML through docdefs::yaml" },
