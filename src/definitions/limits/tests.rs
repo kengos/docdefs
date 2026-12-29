@@ -114,6 +114,17 @@ fn a_depth_past_the_most_it_can_be_is_refused() {
     );
 }
 
+/// The most is not the default.
+#[test]
+fn the_most_the_depth_can_be_is_a_public_number() {
+    assert_eq!(SchemaLimits::MOST_DEPTH, 64);
+    assert_eq!(crate::MAX_SCHEMA_DEPTH, 16);
+    let limits = SchemaLimits::default().with_depth(SchemaLimits::MOST_DEPTH);
+    assert_eq!(limits.map(|limits| limits.depth()), Ok(64));
+    let refused = SchemaLimits::default().with_depth(SchemaLimits::MOST_DEPTH + 1);
+    assert_eq!(refused.map_err(|error| error.most), Err(64));
+}
+
 /// The limits of the document and the limits of its schema are two sets, and a
 /// document that is already read is checked against the second.
 #[test]

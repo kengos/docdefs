@@ -5,9 +5,18 @@ use serde::{Deserialize, Serialize};
 
 /// The set of field types the engine understands (unchanged vocabulary —
 /// `{key:type}` interpolation overrides keep using these names).
+// `cfg_attr(doc, …)`: for the readers of the Rust docs only, as in
+// `definitions.rs`.
+#[cfg_attr(
+    doc,
+    doc = "\nA minor version may add a field type, for a `format` that gains a meaning. A \
+           caller that meets one it does not know still has its name ([`Self::as_str`]), and \
+           can treat the field as its [`Schema::schema_type`] says."
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum FieldType {
     String,
     Number,

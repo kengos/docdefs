@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod limits;
+#[cfg(doctest)]
+mod outside;
 mod schema;
 mod shape;
 #[cfg(test)]
@@ -42,11 +44,15 @@ pub use schema::{EnumEntry, FieldType, FormatVariant, LabeledEnumValue, Schema, 
            `enum` and the formats of a `displayFormats` ([`SchemaLimits`]) are \
            checked there, not by this type's `Deserialize`: \
            a `Definitions` read with `serde` directly has none of them, nor the checks \
-           that the root is `type: object` and that each key sits on a type it applies to."
+           that the root is `type: object` and that each key sits on a type it applies to. \
+           Such a read only refuses a schema nested deeper than 64 levels \
+           ([`SchemaLimits::MOST_DEPTH`]).\n\n\
+           Build one with [`Definitions::new`]: a minor version may add a field."
 )]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Definitions {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
@@ -65,6 +71,37 @@ pub struct Definitions {
     /// (table/repeat/list) sources — binding keys are the dotted paths.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, Schema>,
+}
+
+impl Definitions {
+    /// Definitions that declare nothing: `type: object`, and every other field
+    /// empty. Set the fields after.
+    ///
+    /// ```
+    /// use docdefs::{Definitions, Schema, SchemaType};
+    ///
+    /// let mut code = Schema::new(SchemaType::String);
+    /// code.max_length = Some(10);
+    /// let mut definitions = Definitions::new();
+    /// definitions.properties.insert("code".into(), code);
+    /// ```
+    pub fn new() -> Self {
+        Definitions {
+            version: None,
+            schema_type: SchemaType::Object,
+            title: None,
+            description: None,
+            required: Vec::new(),
+            properties: BTreeMap::new(),
+        }
+    }
+}
+
+/// [`Definitions::new`].
+impl Default for Definitions {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Parses definitions from YAML (or JSON, which is a YAML subset): refuses

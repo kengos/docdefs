@@ -1,0 +1,7 @@
+type: object
+properties:
+  status:
+    type: string
+    enum:
+      - draft
+      - { value: sent, lable: 送付済み }

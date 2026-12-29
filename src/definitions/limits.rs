@@ -21,10 +21,6 @@ pub const MAX_DISPLAY_FORMATS: usize = 256;
 /// characters: the names joined with `.`. The `items` of an array adds nothing.
 /// The default, which [`SchemaLimits::with_key_path`] changes.
 pub const MAX_KEY_PATH: usize = 1000;
-/// The most [`SchemaLimits::with_depth`] takes. Measured on
-/// [`DEEP_DOCUMENT_STACK`](crate::yaml::DEEP_DOCUMENT_STACK) in a debug build
-/// (`tests/deep.rs`).
-const MOST_SCHEMA_DEPTH: usize = 64;
 
 /// The limits a definitions schema is checked against.
 /// [`parse_definitions_with`](crate::parse_definitions_with) and
@@ -32,8 +28,8 @@ const MOST_SCHEMA_DEPTH: usize = 64;
 /// functions without `_with` check against the default.
 ///
 /// A limit can be lowered to 0, and raised as far as a `usize` goes, except the
-/// depth, which is at most 64: a deeper schema can overflow the stack rather than
-/// give an error. The document has limits of its own ([`crate::yaml::Limits`]).
+/// depth, which is at most [`SchemaLimits::MOST_DEPTH`]: a deeper schema can
+/// overflow the stack rather than give an error. The document has limits of its own ([`crate::yaml::Limits`]).
 ///
 /// ```
 /// use docdefs::{Error, Limit, SchemaLimits, parse_definitions_with, yaml};
@@ -71,19 +67,25 @@ impl Default for SchemaLimits {
 }
 
 impl SchemaLimits {
-    /// Sets [`Self::depth`], up to 64: reading a schema nested deeper can
-    /// overflow the stack, which ends the process. One of 64 levels reads on
+    /// The most [`Self::with_depth`] takes, for a caller that shows or checks a
+    /// setting of its own. The default is lower: [`MAX_SCHEMA_DEPTH`].
+    // Measured on `DEEP_DOCUMENT_STACK` in a debug build (`tests/deep.rs`).
+    pub const MOST_DEPTH: usize = 64;
+
+    /// Sets [`Self::depth`], up to [`Self::MOST_DEPTH`]: reading a schema
+    /// nested deeper can overflow the stack, which ends the process. One of that
+    /// many levels reads on
     /// [`DEEP_DOCUMENT_STACK`](crate::yaml::DEEP_DOCUMENT_STACK).
     ///
     /// The depth of the document counts too
     /// ([`MAX_DEPTH`](crate::yaml::MAX_DEPTH)): a level of `properties` takes two
     /// of its levels, so it holds at most 59 of them, and a level of `items` one.
     pub fn with_depth(self, levels: usize) -> Result<Self, LimitError> {
-        if levels > MOST_SCHEMA_DEPTH {
+        if levels > Self::MOST_DEPTH {
             return Err(LimitError {
                 limit: Limit::SchemaDepth,
                 given: levels,
-                most: MOST_SCHEMA_DEPTH,
+                most: Self::MOST_DEPTH,
             });
         }
         Ok(SchemaLimits {

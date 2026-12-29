@@ -8,6 +8,7 @@ mod display_formats;
 mod key_path;
 mod mapping;
 mod size;
+mod typed;
 
 use super::*;
 use crate::Reason;

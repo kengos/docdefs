@@ -74,6 +74,23 @@ properties:
 
 `docdefs::yaml` reads and writes any other type through the same reader.
 
+Definitions can also be built in a program, and written out:
+
+```rust
+use docdefs::{Definitions, Schema, SchemaType, yaml};
+
+fn main() -> Result<(), yaml::YamlError> {
+    let mut code = Schema::new(SchemaType::String);
+    code.max_length = Some(10);
+    let mut definitions = Definitions::new();
+    definitions.properties.insert("code".into(), code);
+
+    let written = yaml::to_string(&definitions)?;
+    assert!(written.contains("maxLength: 10"));
+    Ok(())
+}
+```
+
 ## Untrusted input
 
 Both files may come from someone you do not trust. Before a document is
@@ -97,13 +114,13 @@ so do `yaml::parse_with` and `yaml::from_str_with`.
 | Limit on a document (`yaml::Limits`) | Default | Can be |
 | --- | --- | --- |
 | `input_bytes`: the size of the input | 16 MiB | any number |
-| `depth`: how many lists and mappings deep it nests | 120 | up to 120 |
+| `depth`: how many lists and mappings deep it nests | 120 | up to 120 (`yaml::Limits::MOST_DEPTH`) |
 | `nodes`: its keys, values, lists and mappings, aliases expanded | 4,000,000 | any number |
 | `alias_events`: what its aliases (`*name`) repeat, a value, a key, and the start and the end of a list or a mapping being one each | 100,000 | any number |
 
 | Limit on definitions (`SchemaLimits`) | Default | Can be |
 | --- | --- | --- |
-| `depth`: how many `properties` and `items` deep a schema nests | 16 | up to 64 |
+| `depth`: how many `properties` and `items` deep a schema nests | 16 | up to 64 (`SchemaLimits::MOST_DEPTH`) |
 | `nodes`: its fields and `items` in all | 4,096 | any number |
 | `enum_values`: the values of one `enum` | 256 | any number |
 | `display_formats`: the formats of one `displayFormats` | 256 | any number |
@@ -193,8 +210,10 @@ both.
 Before 1.0, a minor version (0.2.0) may hold breaking changes and a patch
 version does not. A new `Error` variant counts as breaking, so a `match` over
 every variant is safe. A new `Finding`, `Limit` or `Reason` does not, nor does
-a more exact `Reason` for what was `Reason::Shape`: a `match` over one of these
-three needs a `_` arm. `docdefs::internal` is not part of the API:
+a more exact `Reason` for what was `Reason::Shape`, nor a new `FieldType`: a
+`match` over one of these four needs a `_` arm. A new field of `Definitions`,
+`Schema`, `FormatVariant` or `LabeledEnumValue` does not either: build one with
+its `new`, then set its public fields. `docdefs::internal` is not part of the API:
 it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Releasing

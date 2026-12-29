@@ -1,0 +1,7 @@
+type: object
+properties:
+  status:
+    type: string
+    enum:
+      - label: 送付済み
+      - draft

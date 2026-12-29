@@ -23,6 +23,7 @@ One crate that reads and checks `definitions.yml` and `params.json`. Every
 | `tests/parse_positions/` | a golden record of every parse error: limit or reason, path, line, column, text |
 | `tests/definitions_schema/` | the whole JSON Schema of `definitions.yml`, recorded (`schema` feature) |
 | `tests/findings/` | what the checks return, through the public functions alone |
+| `tests/built_definitions/` | definitions built with `new`, compared with what is read; `src/definitions/outside.rs` holds what another crate cannot write |
 | `fuzz/` | libFuzzer targets; `tests/fuzz_corpus` replays their corpus and holds the properties they share with it |
 
 ## Rules

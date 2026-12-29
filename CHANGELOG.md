@@ -4,7 +4,8 @@
 
 The limits a document is read under can be set. Breaking: an error now says by
 type whether a document is not well-formed, over a limit, or breaks a rule at one
-place, and the checks return what they find.
+place, the checks return what they find, and the types of `definitions.yml` are
+built with `new`.
 
 ### Limits
 
@@ -18,10 +19,15 @@ place, and the checks return what they find.
 - Every limit can be lowered, and every limit can be raised but two: the depth of
   a document (at most 120) and the depth of a schema (at most 64), because deeper
   ones can overflow the stack rather than give an error. A depth over the most is a
-  `LimitError`, a type of its own.
+  `LimitError`, a type of its own. `yaml::Limits::MOST_DEPTH` (120) and
+  `SchemaLimits::MOST_DEPTH` (64) are these numbers.
 - The functions without `_with` read under the defaults, which are what they
   were, and give the same results. `yaml::MAX_INPUT_BYTES`, `MAX_SCHEMA_DEPTH`
   and the other constants keep their values and are the defaults.
+- A typed read of `Definitions` or `Schema` that does not go through
+  `parse_definitions` (`yaml::from_str`, `yaml::from_value`, `serde_json`) refuses
+  a schema nested deeper than 64 levels (`SchemaLimits::MOST_DEPTH`), as an error
+  of that reader: `YamlErrorKind::Shape` from `docdefs::yaml`.
 - The JSON Schema of the `schema` feature describes `enum` and `displayFormats` in
   other words: the number of entries each may have is a default, not a fixed cap.
 
@@ -75,6 +81,14 @@ The one-line text (`Display`) of some errors changes:
 | `failed to parse YAML/JSON: the document holds more than 4000000 keys, …` | `params is over a limit: the document holds more than 4000000 keys, …` |
 | `params contains non-finite numbers (NaN/Infinity), which are not allowed` | ``failed to parse params at `a`: the number `NaN` is not finite; NaN and infinity are not allowed`` |
 
+The `message` of a key missing from a labeled `enum` entry changes when the entry is
+inside a larger node that is used through an alias. It now has the line and column of
+the start of the entry too:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| ``properties.status.enum[1]: missing field `label` (defined at line 6, column 7) (used at line 8, column 11)`` | ``properties.status.enum[1]: missing field `label` at line 7, column 9 (defined at line 6, column 7) (used at line 8, column 11)`` |
+
 `yaml::TreeError` displays at most 200 characters, without control and
 bidirectional characters, as every other error does.
 
@@ -111,6 +125,30 @@ where the problem is, so that arm can still say both:
 | 0.1 | 0.2.0 |
 | --- | --- |
 | `match finding { /* every variant */ }` | `match finding { /* the ones you word */ other => show(other.code(), other.key()) }` |
+
+### Definitions
+
+`Definitions`, `Schema`, `FormatVariant` and `LabeledEnumValue` may gain fields in a
+minor version, so a program outside the crate cannot write one as a struct literal.
+Each has a `new`, and the fields stay public. Reading them does not change.
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `Definitions { schema_type: SchemaType::Object, properties, /* every other field */ }` | `let mut defs = Definitions::new();`, then `defs.properties = properties;`. `Definitions::default()` is the same |
+| `Schema { schema_type: SchemaType::String, max_length: Some(10), /* every other field */ }` | `let mut code = Schema::new(SchemaType::String);`, then `code.max_length = Some(10);` |
+| `FormatVariant { id, label: None }` | `FormatVariant::new(id)` |
+| `LabeledEnumValue { value, label }` | `LabeledEnumValue::new(value, label)` |
+| `let FormatVariant { id, label } = variant;` | `let FormatVariant { id, label, .. } = variant;`, and the same for the other three |
+
+`FieldType` may gain a name in a minor version, for a `format` that gains a meaning,
+so a `match` over it needs a `_` arm. `FieldType::as_str()` is the name of one your
+program does not know:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `match field_type { /* every variant */ }` | `match field_type { /* the ones you handle */ other => show(other.as_str()) }` |
+
+`SchemaType` stays closed: a `match` over it needs no `_` arm.
 
 ## 0.1.2
 

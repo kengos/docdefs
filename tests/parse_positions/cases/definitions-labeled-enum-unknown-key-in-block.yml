@@ -1,0 +1,9 @@
+type: object
+properties:
+  status:
+    type: string
+    enum:
+      - value:
+          a: { b: 1 }
+        label: 送付済み
+        zzz: 1

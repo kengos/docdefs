@@ -6,18 +6,36 @@ use std::collections::BTreeMap;
 
 // For the links in the doc comments below.
 #[cfg(doc)]
-use super::limits::{MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES};
+use super::limits::{MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES, SchemaLimits};
 
+mod enum_entry;
 mod field_type;
+mod nesting;
 
+pub use enum_entry::{EnumEntry, LabeledEnumValue};
 pub use field_type::FieldType;
 
 /// One schema node: a params value's declared shape plus the authoring
 /// metadata the Designer/AI read (title, example, display formats).
 /// Unknown keys are parse errors; unset keys never serialize.
+// `cfg_attr(doc, …)`: for the readers of the Rust docs only, as in
+// `definitions.rs`.
+#[cfg_attr(
+    doc,
+    doc = "\nA schema nested deeper than 64 levels ([`SchemaLimits::MOST_DEPTH`]) is \
+           refused whatever it is read with. Read directly, that is an error of the reader \
+           with no limit named, and `docdefs::yaml` may cut its text after the path; \
+           [`parse_definitions`](crate::parse_definitions) refuses one over the limit it \
+           is given, 16 levels by default, as an \
+           [`Error::OverLimit`](crate::Error::OverLimit) that says where. One of 64 levels \
+           reads on [`DEEP_DOCUMENT_STACK`](crate::yaml::DEEP_DOCUMENT_STACK) in a debug \
+           build.\n\n\
+           Build one with [`Schema::new`]: a minor version may add a field."
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Schema {
     #[serde(rename = "type")]
     pub schema_type: SchemaType,
@@ -65,12 +83,16 @@ pub struct Schema {
     pub required: Vec<String>,
     /// Child schemas (objects only). Iteration order is sorted; display
     /// order is the GUI's own (order-preserving) parse, not the engine's.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "nesting::properties",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub properties: BTreeMap<String, Schema>,
     /// The element schema (arrays only).
     #[serde(
         default,
-        deserialize_with = "written",
+        deserialize_with = "nesting::items",
         skip_serializing_if = "Option::is_none"
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Schema"))]
@@ -100,6 +122,37 @@ pub struct Schema {
     pub recommended_style: Option<serde_json::Value>,
 }
 
+impl Schema {
+    /// A schema of this type with every other field unset or empty. Set them
+    /// after.
+    pub fn new(schema_type: SchemaType) -> Self {
+        Schema {
+            schema_type,
+            format: None,
+            title: None,
+            description: None,
+            example: None,
+            enum_values: None,
+            min_length: None,
+            max_length: None,
+            minimum: None,
+            maximum: None,
+            min_items: None,
+            max_items: None,
+            required: Vec::new(),
+            properties: BTreeMap::new(),
+            items: None,
+            currency: None,
+            precision: None,
+            unit: None,
+            placeholder: None,
+            display_format: None,
+            display_formats: Vec::new(),
+            recommended_style: None,
+        }
+    }
+}
+
 /// Reads a key that is written, so that one with no value is refused as it is
 /// at the other lists and mappings. An `Option` alone would take it as a key
 /// that is not there, and the check it declares would be silently off.
@@ -111,78 +164,29 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
-/// One declared `enum` member: the bare value, or the value paired with
-/// the words it displays as.
-///
-/// The two forms mix freely in one list — an unlabeled member renders its
-/// value verbatim. Deserialization is hand-written rather than `untagged`
-/// on purpose: an untagged fallback to [`serde_json::Value`] would swallow
-/// a MAP whose keys are typos (`{ value: x, lable: y }`) as a plain object
-/// member, and a silent accept is exactly what the wire's typo safety
-/// exists to prevent. Any mapping is therefore read as the labeled form,
-/// strictly. (Object enum members were never usable: membership is only
-/// checked for scalar-typed fields.)
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(untagged)]
-pub enum EnumEntry {
-    /// A value with no declared label.
-    Bare(serde_json::Value),
-    /// A value and the label it displays as.
-    Labeled(LabeledEnumValue),
-}
-
-impl EnumEntry {
-    /// The declared value — what params are matched against.
-    pub fn value(&self) -> &serde_json::Value {
-        match self {
-            EnumEntry::Bare(value) => value,
-            EnumEntry::Labeled(labeled) => &labeled.value,
-        }
-    }
-
-    /// The declared display label, if this entry carries one.
-    pub fn label(&self) -> Option<&str> {
-        match self {
-            EnumEntry::Bare(_) => None,
-            EnumEntry::Labeled(labeled) => Some(&labeled.label),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for EnumEntry {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        if value.is_object() {
-            let labeled =
-                serde_json::from_value(value).map_err(<D::Error as serde::de::Error>::custom)?;
-            return Ok(EnumEntry::Labeled(labeled));
-        }
-        Ok(EnumEntry::Bare(value))
-    }
-}
-
-/// The labeled `enum` member form: `{ value: shipped, label: 出荷済み }`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(deny_unknown_fields)]
-pub struct LabeledEnumValue {
-    /// The params value this entry declares (scalars only).
-    pub value: serde_json::Value,
-    /// The words the value displays as. An empty label renders empty.
-    pub label: String,
-}
-
 /// A named display-format variant a field supports.
+#[cfg_attr(
+    doc,
+    doc = "\nBuild one with [`FormatVariant::new`]: a minor version may add a field."
+)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FormatVariant {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+}
+
+impl FormatVariant {
+    /// The variant `id`, without a label.
+    pub fn new(id: impl Into<String>) -> Self {
+        FormatVariant {
+            id: id.into(),
+            label: None,
+        }
+    }
 }
 
 /// The JSON-Schema base types the engine understands.

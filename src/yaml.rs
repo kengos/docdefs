@@ -69,7 +69,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 /// How many collections deep a document may nest, counting the outermost: the
-/// default, and the most [`Limits::with_depth`] takes.
+/// default, which is also the most it can be ([`Limits::MOST_DEPTH`]).
 ///
 /// Counted by the door itself, and the parser is set to refuse only a few
 /// levels deeper, so this bound, with its path, is the one that decides.
@@ -147,7 +147,7 @@ pub fn parse_with<'a>(input: &'a str, limits: &Limits) -> Result<Document<'a>, Y
     })
 }
 
-/// The stack a document at [`MAX_DEPTH`] needs: what the door, and a typed
+/// The stack a document at [`Limits::MOST_DEPTH`] needs: what the door, and a typed
 /// read after it, take there in a debug build, with some room. Read a
 /// document of unknown depth on a thread with at least this much stack in a
 /// debug build.

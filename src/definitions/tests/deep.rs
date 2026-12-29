@@ -191,7 +191,7 @@ fn a_labeled_enum_value_as_deep_as_the_document_is_refused() {
                 other => panic!("{other:?}"),
             };
         assert_eq!(reason(&yaml(52, "label")), Reason::LabeledEnumNotScalar);
-        assert_eq!(reason(&yaml(52, "lable")), Reason::Shape);
+        assert_eq!(reason(&yaml(52, "lable")), Reason::UnknownKey);
         assert_eq!(over(&yaml(53, "label"), 64), Some((Limit::Depth, 120)));
     });
 }
