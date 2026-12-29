@@ -4,7 +4,7 @@
 //! refusal at the key.
 
 use super::{State, refuse};
-use crate::yaml::error::YamlErrorKind;
+use crate::yaml::error::{YamlError, YamlErrorKind};
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::collections::HashSet;
 use std::fmt;
@@ -22,7 +22,8 @@ impl Key<'_> {
         let message = format!(
             "mapping key {what} is not a string; every key must be one (quote it if it is a name)"
         );
-        refuse(self.state, YamlErrorKind::NonStringKey, message)
+        let refusal = YamlError::new(YamlErrorKind::NonStringKey, message);
+        refuse(self.state, refusal)
     }
 }
 
@@ -44,7 +45,8 @@ impl<'de> Visitor<'de> for Key<'_> {
     fn visit_str<E: de::Error>(self, s: &str) -> Result<String, E> {
         if self.seen.contains(s) {
             let message = format!("the key `{s}` appears twice in one mapping");
-            return Err(refuse(self.state, YamlErrorKind::DuplicateKey, message));
+            let refusal = YamlError::new(YamlErrorKind::DuplicateKey, message);
+            return Err(refuse(self.state, refusal));
         }
         Ok(s.to_owned())
     }

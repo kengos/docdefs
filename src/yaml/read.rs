@@ -61,7 +61,7 @@ pub(super) fn typed<T: DeserializeOwned>(
         let refusal = if at_null { refusal.at_null() } else { refusal };
         let path = path.map(|path| path.to_string());
         let refusal = refusal.at_field(path.as_deref().unwrap_or("."));
-        YamlError::from_refusal(refusal, || path)
+        YamlError::from_refusal(refusal, &|| path.clone())
     })
 }
 

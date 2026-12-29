@@ -2,10 +2,11 @@
 //! limit, word for word: whichever read refuses it, and whether the message
 //! already says where or the path and the place are added to it.
 
-use super::{of_alias_events, of_depth, of_input_bytes, of_nodes};
+use super::{Chain, of_alias_events, of_depth, of_input_bytes, of_nodes};
+use crate::Limit;
 use crate::yaml::limits::Limits;
 use crate::yaml::parser::{Read, Refusal, read};
-use crate::yaml::{Document, YamlError, from_str, parse, parse_within};
+use crate::yaml::{Document, Over, YamlError, from_str, parse, parse_within};
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use std::collections::BTreeMap;
@@ -103,11 +104,6 @@ fn a_typed_read_over_each_limit_the_parser_counts() {
     );
 }
 
-/// A type that nests without the document nesting: the parser counts each
-/// newtype struct as a level, and stops the read at its own depth.
-#[derive(Debug, Deserialize)]
-struct Chain(#[expect(dead_code, reason = "read only to make the type nest")] Box<Chain>);
-
 #[test]
 fn the_parsers_own_depth() {
     let refused = |input: &str| from_str::<BTreeMap<String, Chain>>(input).map(|_| ());
@@ -129,7 +125,7 @@ fn the_parsers_own_depth() {
     .map(|_| ())
     .expect_err("too deep");
     assert_eq!(
-        YamlError::from_refusal(refusal, || Some("k".to_owned())).located_message(),
+        YamlError::from_refusal(refusal, &|| Some("k".to_owned())).located_message(),
         "budget breached: Depth { depth: 11 } at line 1, column 11"
     );
 }
@@ -151,9 +147,16 @@ fn nested_aliases(which: Read) -> Refusal {
 #[test]
 fn aliases_nested_past_the_parsers_limit() {
     let line = "alias replay stack depth exceeded: depth=129 > 128 at line 1, column 1";
-    let tree = YamlError::from_refusal(nested_aliases(Read::Tree), || Some("k".to_owned()));
+    let tree = YamlError::from_refusal(nested_aliases(Read::Tree), &|| Some("k".to_owned()));
     assert_eq!(tree.located_message(), line);
     let refusal = nested_aliases(Read::Typed).at_field("k");
-    let typed = YamlError::from_refusal(refusal, || Some("k".to_owned()));
+    let typed = YamlError::from_refusal(refusal, &|| Some("k".to_owned()));
     assert_eq!(typed.located_message(), format!("k: {line}"));
+    // The limit is the depth of the read, not the parser's own.
+    let depth = Over {
+        limit: Limit::Depth,
+        most: 120,
+        given: None,
+    };
+    assert_eq!((tree.over, typed.over), (Some(depth), Some(depth)));
 }

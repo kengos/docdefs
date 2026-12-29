@@ -71,11 +71,12 @@ impl Error {
     /// over.
     pub(crate) fn from_yaml(what: &'static str, bytes: usize, err: YamlError) -> Self {
         match err.kind {
-            YamlErrorKind::TooLarge => Error::TooLarge {
+            YamlErrorKind::OverLimit if err.line == 0 => Error::TooLarge {
                 what,
                 bytes,
                 limit: MAX_INPUT_BYTES,
             },
+            YamlErrorKind::OverLimit if err.path.is_none() => Error::Parse(err.message),
             YamlErrorKind::Syntax => Error::Parse(err.message),
             YamlErrorKind::NonFinite => Error::NonFinite(what),
             _ => Error::Located {

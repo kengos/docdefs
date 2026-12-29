@@ -34,4 +34,6 @@ fn a_value_that_refuses_to_serialize_is_a_write_error() {
     let err = to_string(&Refusing).expect_err("refused");
     assert_eq!(err.kind, YamlErrorKind::Write);
     assert_eq!(err.message.to_string(), "not writable");
+    // It has no path and no place to add.
+    assert_eq!(err.located_message(), "not writable");
 }

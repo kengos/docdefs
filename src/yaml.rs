@@ -25,9 +25,8 @@
 //!   standard tag cannot be read as (`!!int abc`) is the parser's refusal,
 //!   reported as [`YamlErrorKind::Syntax`];
 //! - a document whose aliases replay more than [`MAX_ALIAS_EVENTS`] events
-//!   in all, counted by the parser, reported as [`YamlErrorKind::Syntax`];
-//! - a document that holds too much in all, counted by the parser and reported
-//!   the same way:
+//!   in all, counted by the parser;
+//! - a document that holds too much in all, counted by the parser:
 //!   - more than 4,000,000 keys, values, lists and mappings, with its aliases
 //!     expanded;
 //!   - more than 200,000 values under its anchors, used or not (a key, and the
@@ -39,6 +38,9 @@
 //!     block scalar).
 //!
 //!   What is under two anchors counts twice for them.
+//!
+//! A document over any of these limits is a [`YamlErrorKind::OverLimit`], and
+//! [`YamlError::over`] names the limit.
 //!
 //! [`Value`] is this crate's own tree rather than the parser's, and it is
 //! built through `serde`'s data model, so the walks over a document are
@@ -83,7 +85,7 @@ pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 /// inside it.
 pub const MAX_ALIAS_EVENTS: usize = 100_000;
 
-pub use error::{YamlError, YamlErrorKind};
+pub use error::{Over, YamlError, YamlErrorKind};
 pub use fault::TreeError;
 pub use value::Value;
 

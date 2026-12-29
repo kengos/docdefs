@@ -15,10 +15,11 @@
 #[allow(deprecated)] // `check_params`, which reports every finding.
 use docdefs::check_params;
 use docdefs::{
-    Schema, check_definitions, check_params_within, parse_definitions, parse_params, resolve_path,
+    Limit, Schema, check_definitions, check_params_within, parse_definitions, parse_params,
+    resolve_path,
 };
 use std::collections::BTreeMap;
-use yaml::{Limit, Trip, round_trip};
+use yaml::{Trip, round_trip};
 
 mod yaml;
 

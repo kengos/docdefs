@@ -7,6 +7,7 @@ use crate::yaml::limits::Limits;
 use crate::yaml::parser::{Read, read};
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde_saphyr::budget::BudgetBreach;
 use std::collections::BTreeMap;
 
 fn tree_refusal(input: &str) -> Refusal {
@@ -54,6 +55,23 @@ fn a_tree_read_tells_a_local_tag_from_what_cannot_be_read() {
             4,
             "unclosed bracket '[' at line 1, column 4"
         )
+    );
+}
+
+#[test]
+fn a_budget_no_limit_is_named_for_cannot_be_read() {
+    // No document reaches one (`parser.rs`), so the read hands the error back.
+    let refused = read("[1]", Read::Tree, &Limits::default(), |de| {
+        let elsewhere = String::deserialize(de).expect_err("a list is no string");
+        Err::<(), _>(serde_saphyr::Error::Budget {
+            breach: BudgetBreach::Events { events: 9 },
+            location: elsewhere.location().expect("a place"),
+        })
+    });
+    let message = "budget breached: Events { events: 9 } at line 1, column 1";
+    assert_eq!(
+        refused,
+        Err(refusal(RefusalKind::Unreadable, 1, 1, message))
     );
 }
 

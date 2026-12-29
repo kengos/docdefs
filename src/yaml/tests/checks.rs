@@ -29,7 +29,7 @@ fn every_scalar_kind_reads_into_the_tree_in_document_order() {
 #[test]
 fn an_oversize_input_is_refused_unread() {
     let input = " ".repeat(MAX_INPUT_BYTES + 1);
-    let err = refused(&input, YamlErrorKind::TooLarge);
+    let err = refused(&input, YamlErrorKind::OverLimit);
     assert_eq!((&err.path, err.line, err.column), (&None, 0, 0));
     assert!(
         err.message.contains("over the 16777216-byte input cap"),
@@ -67,10 +67,10 @@ fn nesting_is_read_to_the_bound_and_refused_one_past_it() {
         // One past the bound is still inside the parser's own limit, so the
         // refusal is this door's and names the collection that is too deep.
         // The path is the document's, so it is clipped like any echo of it.
-        let err = refused(&nested_sequences(MAX_DEPTH + 1), YamlErrorKind::TooDeep);
+        let err = refused(&nested_sequences(MAX_DEPTH + 1), YamlErrorKind::OverLimit);
         assert_eq!(err.path, Some(Echo::from("[0]".repeat(120))));
         assert!(err.message.contains("deeper than 120 levels"), "{err:?}");
-        let err = refused(&nested_mappings(MAX_DEPTH + 1), YamlErrorKind::TooDeep);
+        let err = refused(&nested_mappings(MAX_DEPTH + 1), YamlErrorKind::OverLimit);
         assert_eq!(err.path, Some(Echo::from(vec!["a"; 120].join("."))));
     });
 }
@@ -241,7 +241,7 @@ fn alias_expansion_is_bounded_by_one_total_whatever_the_input_size() {
     // Positive control: the shape itself parses, so the refusal below is the
     // bound talking and not a syntax error in the fixture.
     parse(&laughs(3)).expect("parses");
-    let err = refused(&laughs(5), YamlErrorKind::Syntax);
+    let err = refused(&laughs(5), YamlErrorKind::OverLimit);
     assert!(err.message.contains("total_replayed_events"), "{err:?}");
     assert!(err.message.contains("> 100000"), "{err:?}");
     assert!(err.line > 0, "{err:?}");
@@ -249,7 +249,7 @@ fn alias_expansion_is_bounded_by_one_total_whatever_the_input_size() {
     // number, not a multiple of the input.
     let padding = format!("pad: \"{}\"\n", "p".repeat(4 * 1024 * 1024));
     parse(&format!("{padding}{}", laughs(3))).expect("parses");
-    let err = refused(&format!("{padding}{}", laughs(5)), YamlErrorKind::Syntax);
+    let err = refused(&format!("{padding}{}", laughs(5)), YamlErrorKind::OverLimit);
     assert!(err.message.contains("> 100000"), "{err:?}");
 }
 
@@ -259,7 +259,7 @@ fn every_alias_counts_toward_the_total() {
     // read, one past it is not.
     let refs = |n: usize| format!("x: &x 1\nall: [{}]\n", vec!["*x"; n].join(", "));
     parse(&refs(MAX_ALIAS_EVENTS / 2)).expect("half the bound parses");
-    refused(&refs(MAX_ALIAS_EVENTS + 1), YamlErrorKind::Syntax);
+    refused(&refs(MAX_ALIAS_EVENTS + 1), YamlErrorKind::OverLimit);
 }
 
 #[test]
@@ -311,7 +311,7 @@ fn a_located_message_adds_only_what_the_message_lacks() {
         .expect_err("not a number");
     assert_eq!(err.located_message(), format!("{} at `a`", err.message));
     // A size refusal has neither.
-    let err = refused(&" ".repeat(MAX_INPUT_BYTES + 1), YamlErrorKind::TooLarge);
+    let err = refused(&" ".repeat(MAX_INPUT_BYTES + 1), YamlErrorKind::OverLimit);
     assert_eq!(err.located_message(), err.message.as_str());
 }
 
