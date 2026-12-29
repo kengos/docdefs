@@ -8,14 +8,15 @@
 
 mod definitions;
 mod finding;
+mod key;
 mod params;
 mod tally;
 #[cfg(test)]
 mod tests;
 
-pub use crate::yaml::trail::MAX_FINDING_KEY;
 pub use definitions::check_definitions;
 pub use finding::{Bound, Counted, Finding};
+pub use key::MAX_FINDING_KEY;
 #[allow(deprecated)]
 pub use params::check_params;
 pub use params::check_params_within;

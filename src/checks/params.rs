@@ -1,6 +1,7 @@
 //! The check of params against a definitions schema: required keys, value
 //! types, lengths, ranges, enum membership and unknown keys.
 
+use super::key::finding_key;
 use super::tally::{Checked, Tally};
 use super::{Bound, Counted, Finding, Report};
 use crate::definitions::{Definitions, Schema, SchemaType};
@@ -80,7 +81,7 @@ fn check_object<'a>(
         match fields.properties.get(key.as_str()) {
             Some(expected) => check_value(trail, expected, value, tally),
             None => tally.add(|| Finding::UnknownKey {
-                key: trail.spell_every_key(),
+                key: finding_key(trail),
             }),
         }
         trail.pop();
@@ -105,7 +106,7 @@ fn check_required<'a>(
     for key in required.in_order.iter().filter(absent).take(reported) {
         trail.push_key(key);
         tally.add(|| Finding::MissingRequired {
-            key: trail.spell_every_key(),
+            key: finding_key(trail),
         });
         trail.pop();
     }
@@ -220,7 +221,7 @@ fn check_length(
     };
     if let Some((bound, limit)) = violation {
         tally.add(|| Finding::LengthOutOfRange {
-            key: trail.spell_every_key(),
+            key: finding_key(trail),
             counted,
             count,
             bound,
@@ -238,7 +239,7 @@ fn check_range(trail: &Trail<'_>, value: Option<f64>, schema: &Schema, tally: &m
     };
     if let Some((bound, limit)) = violation {
         tally.add(|| Finding::OutOfRange {
-            key: trail.spell_every_key(),
+            key: finding_key(trail),
             value,
             bound,
             limit,
@@ -255,7 +256,7 @@ fn check_enum(trail: &Trail<'_>, schema: &Schema, value: &Value, tally: &mut Tal
         && !values.iter().any(|entry| entry.value() == value)
     {
         tally.add(|| Finding::EnumMismatch {
-            key: trail.spell_every_key(),
+            key: finding_key(trail),
         });
     }
 }
@@ -274,7 +275,7 @@ fn json_type(value: &Value) -> &'static str {
 
 fn mismatch(trail: &Trail<'_>, expected: SchemaType, value: &Value, tally: &mut Tally<'_>) {
     tally.add(|| Finding::TypeMismatch {
-        key: trail.spell_every_key(),
+        key: finding_key(trail),
         expected,
         actual: json_type(value),
     });
