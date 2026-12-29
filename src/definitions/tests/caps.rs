@@ -2,8 +2,8 @@
 
 use super::super::*;
 use super::parse_definitions;
-use crate::Error;
 use crate::echo::Echo;
+use crate::{Error, Limit};
 
 /// A chain of `depth` nested objects ending in one string leaf.
 fn nested(depth: usize) -> String {
@@ -44,9 +44,9 @@ fn depth_at_the_cap_parses_and_its_params_are_checked() {
 }
 
 #[test]
-fn depth_past_the_cap_is_a_located_error() {
+fn depth_past_the_cap_is_an_error() {
     let err = parse_definitions(&nested(MAX_SCHEMA_DEPTH + 1)).expect_err("reject");
-    let Error::Located { message, .. } = &err else { panic!("{err:?}") };
+    let Error::OverLimit { message, .. } = &err else { panic!("{err:?}") };
     assert!(message.contains("deeper than"), "message: {message}");
 }
 
@@ -65,7 +65,19 @@ fn chained(depth: usize, key: &str) -> String {
 
 fn depth_refusal(yaml: &str) -> String {
     let err = parse_definitions(yaml).expect_err("reject");
-    let Error::Located { path, message, .. } = &err else { panic!("{err:?}") };
+    let Error::OverLimit {
+        what: "definitions",
+        limit: Limit::SchemaDepth,
+        most: 16,
+        given: None,
+        path: Some(path),
+        line: 0,
+        column: 0,
+        message,
+    } = &err
+    else {
+        panic!("{err:?}")
+    };
     assert_eq!(message.as_str(), "schema nests deeper than 16 levels");
     path.as_str().to_owned()
 }
@@ -147,12 +159,12 @@ fn the_deepest_schema_the_door_reads_is_refused_before_the_typed_parse() {
     };
     let deepest = on_a_deep_stack(59);
     assert!(
-        matches!(&deepest, Err(Error::Located { message, .. }) if message.as_str().starts_with("schema nests deeper")),
+        matches!(&deepest, Err(Error::OverLimit { limit: Limit::SchemaDepth, message, .. }) if message.as_str().starts_with("schema nests deeper")),
         "{deepest:?}"
     );
     let past_the_door = on_a_deep_stack(60);
     assert!(
-        matches!(&past_the_door, Err(Error::Located { message, .. }) if message.as_str().contains("the document nests deeper")),
+        matches!(&past_the_door, Err(Error::OverLimit { limit: Limit::Depth, message, .. }) if message.as_str().contains("the document nests deeper")),
         "{past_the_door:?}"
     );
 }
@@ -174,8 +186,19 @@ fn node_count_past_the_cap_is_an_error() {
     parse_definitions(&yaml).expect("the cap itself parses");
     yaml.push_str("  past:\n    type: string\n");
     let err = parse_definitions(&yaml).expect_err("reject");
-    let Error::Located { message, .. } = &err else { panic!("{err:?}") };
-    assert!(message.contains("schema nodes"), "message: {message}");
+    assert_eq!(
+        err,
+        Error::OverLimit {
+            what: "definitions",
+            limit: Limit::SchemaNodes,
+            most: 4096,
+            given: None,
+            path: Some("properties.past".into()),
+            line: 0,
+            column: 0,
+            message: "definitions declare more than 4096 schema nodes".into(),
+        }
+    );
 }
 
 #[test]
@@ -186,8 +209,19 @@ fn enum_list_past_the_cap_is_an_error() {
         values.join(", ")
     );
     let err = parse_definitions(&yaml).expect_err("reject");
-    let Error::Located { message, .. } = &err else { panic!("{err:?}") };
-    assert!(message.contains("enum"), "message: {message}");
+    assert_eq!(
+        err,
+        Error::OverLimit {
+            what: "definitions",
+            limit: Limit::EnumValues,
+            most: 256,
+            given: Some(257),
+            path: Some("properties.status".into()),
+            line: 0,
+            column: 0,
+            message: "`enum` lists more than 256 values".into(),
+        }
+    );
 
     // The cap itself is admitted — the boundary is what a hostile list has
     // to clear, so pin both sides of it.

@@ -4,9 +4,9 @@
 //! Every `.yml` file under `cases/` is a definitions or params document (the
 //! file-name prefix picks the door), broken or at an edge a parser could read differently. `expected.txt` holds what its public entry
 //! point reports: `ok` for a document it accepts (with the JSON a params
-//! document was read as), and otherwise the error variant and, for a located
-//! failure, the path, the line and column, and the message. The
-//! record is of what the doors DO, not of what they should do: a case whose
+//! document was read as), and otherwise the error variant with every field it
+//! has: the limit or the reason by name, the path, the line and column, and the
+//! message. The record is of what the doors DO, not of what they should do: a case whose
 //! position is poor today is still recorded as it is.
 //!
 //! A deliberate change to a parse error rewrites `expected.txt`. On a
@@ -55,6 +55,12 @@ fn parse(name: &str, text: &str) -> Result<Option<String>, Error> {
     }
 }
 
+/// A path as the record holds it. An empty one would end the line in a space,
+/// which an editor trims and the comparison then reads as a change.
+fn shown(path: &str) -> &str {
+    if path.is_empty() { "(empty)" } else { path }
+}
+
 /// One case's record: `ok` (with what params were read as), or the error's
 /// variant and every field it carries.
 fn record(name: &str, result: &Result<Option<String>, Error>) -> String {
@@ -64,27 +70,42 @@ fn record(name: &str, result: &Result<Option<String>, Error>) -> String {
         Err(err) => err,
     };
     let body = match err {
-        Error::Located {
+        Error::Syntax {
             what,
+            line,
+            column,
+            message,
+        } => format!("syntax {what}\nline: {line}\ncolumn: {column}\nmessage: {message}"),
+        Error::OverLimit {
+            what,
+            limit,
+            most,
+            given,
             path,
             line,
             column,
             message,
         } => format!(
-            "located {what}\npath: {path}\nline: {line}\ncolumn: {column}\nmessage: {message}",
-            // An empty path would end the line in a space, which an editor
-            // trims and the comparison then reads as a change.
-            path = if path.is_empty() {
-                "(empty)"
-            } else {
-                path.as_str()
-            },
-            message = message.as_str(),
+            "over-limit {what}\nlimit: {limit}\nmost: {most}\ngiven: {given}\npath: {path}\n\
+             line: {line}\ncolumn: {column}\nmessage: {message}",
+            limit = limit.as_str(),
+            given = given.map_or_else(|| "(unknown)".to_owned(), |given| given.to_string()),
+            path = path.as_deref().map_or("(none)", shown),
         ),
-        Error::Parse(message) => format!("parse\nmessage: {}", message.as_str()),
-        Error::Json(message) => format!("json\nmessage: {}", message.as_str()),
-        Error::NonFinite(what) => format!("non-finite {what}"),
-        other => format!("other\nmessage: {other}"),
+        Error::Located {
+            what,
+            path,
+            line,
+            column,
+            reason,
+            message,
+        } => format!(
+            "located {what}\nreason: {reason}\npath: {path}\nline: {line}\ncolumn: {column}\n\
+             message: {message}",
+            reason = reason.as_str(),
+            path = shown(path),
+        ),
+        Error::Json(message) => format!("json\nmessage: {message}"),
     };
     format!("## {name}\n{body}\n")
 }

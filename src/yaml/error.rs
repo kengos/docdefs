@@ -33,6 +33,16 @@ pub enum YamlErrorKind {
 }
 
 /// The limit a document is over.
+///
+/// ```
+/// use docdefs::{Limit, yaml};
+///
+/// let refused = yaml::parse(&" ".repeat(16_777_217)).unwrap_err();
+/// assert_eq!(refused.kind, yaml::YamlErrorKind::OverLimit);
+/// let over = refused.over.unwrap();
+/// assert_eq!((over.limit, over.most), (Limit::InputBytes, 16_777_216));
+/// assert_eq!(over.given, Some(16_777_217));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Over {

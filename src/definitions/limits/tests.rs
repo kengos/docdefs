@@ -5,7 +5,7 @@
 use super::SchemaLimits;
 use crate::definitions::{parse_definitions, read_within};
 use crate::echo::Echo;
-use crate::{Definitions, Error, read};
+use crate::{Definitions, Error, Limit, read};
 
 fn read_under(yaml: &str, limits: SchemaLimits) -> Result<Definitions, Error> {
     let doc = read::document(yaml, "definitions").expect("the YAML door reads it");
@@ -16,23 +16,30 @@ fn reads(yaml: &str, limits: SchemaLimits) {
     read_under(yaml, limits).expect("the limit itself is read");
 }
 
-/// Asserts the whole refusal of `yaml` under `limits`; the default limits read
-/// it.
-fn refused(yaml: &str, limits: SchemaLimits, at: &str, reason: &str) {
+/// Asserts the whole refusal of `yaml` under `limits`, over `limit`; the
+/// default limits read it.
+fn refused(
+    yaml: &str,
+    limits: SchemaLimits,
+    (limit, most, given): (Limit, usize, Option<usize>),
+    at: &str,
+    reason: &str,
+) {
     parse_definitions(yaml).expect("the default limits read it");
-    let err = read_under(yaml, limits).expect_err("the lowered limit refuses it");
-    let Error::Located {
-        what,
-        path,
-        line,
-        column,
-        message,
-    } = err
-    else {
-        panic!("{err:?}")
-    };
-    assert_eq!((what, line, column), ("definitions", 0, 0));
-    assert_eq!((path, message), (Echo::from(at), Echo::from(reason)));
+    let err = read_under(yaml, limits).map(|_| ());
+    assert_eq!(
+        err,
+        Err(Error::OverLimit {
+            what: "definitions",
+            limit,
+            most,
+            given,
+            path: Some(Echo::from(at)),
+            line: 0,
+            column: 0,
+            message: Echo::from(reason),
+        })
+    );
 }
 
 /// An object `ab` that holds a string `c`: two levels, two nodes, and a key
@@ -65,6 +72,7 @@ fn a_lowered_depth_refuses_a_schema_one_level_deeper() {
     refused(
         AB_C,
         of(1),
+        (Limit::SchemaDepth, 1, None),
         "properties.ab.properties.c",
         "schema nests deeper than 1 levels",
     );
@@ -79,6 +87,7 @@ fn a_lowered_depth_counts_the_items_of_an_array() {
     refused(
         "type: object\nproperties:\n  rows: { type: array, items: { type: string } }\n",
         limits,
+        (Limit::SchemaDepth, 1, None),
         "properties.rows.items",
         "schema nests deeper than 1 levels",
     );
@@ -95,6 +104,7 @@ fn a_lowered_number_of_nodes_refuses_a_schema_of_more() {
     refused(
         yaml,
         of(2),
+        (Limit::SchemaNodes, 2, None),
         "properties.c",
         "definitions declare more than 2 schema nodes",
     );
@@ -111,6 +121,7 @@ fn a_lowered_number_of_enum_values_refuses_a_longer_list() {
     refused(
         &yaml,
         of(2),
+        (Limit::EnumValues, 2, Some(3)),
         "properties.code",
         "`enum` lists more than 2 values",
     );
@@ -127,6 +138,7 @@ fn a_lowered_number_of_display_formats_refuses_a_longer_list() {
     refused(
         &yaml,
         of(2),
+        (Limit::DisplayFormats, 2, Some(3)),
         "properties.code",
         "`displayFormats` lists more than 2 formats",
     );
@@ -142,6 +154,7 @@ fn a_lowered_key_path_refuses_a_longer_one() {
     refused(
         AB_C,
         of(3),
+        (Limit::KeyPath, 3, Some(4)),
         "properties.ab.properties.c",
         "a key path is longer than 3 characters",
     );

@@ -19,7 +19,11 @@ fn parses_yaml_params() {
 #[test]
 fn rejects_non_finite_numbers() {
     let err = parse_params("amount:\n  total: .inf\n").expect_err("must reject");
-    assert!(err.to_string().contains("non-finite"), "got: {err}");
+    assert_eq!(
+        err.to_string(),
+        "failed to parse params at `amount.total`: the number `inf` is not finite; NaN and \
+         infinity are not allowed"
+    );
 }
 
 #[test]

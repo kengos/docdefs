@@ -39,10 +39,9 @@ impl Failure {
     }
 }
 
-/// The [`Error`] for a refusal of the YAML door, reading a `what` of `bytes`
-/// bytes.
-pub fn error_from_yaml(what: &'static str, bytes: usize, err: YamlError) -> Error {
-    Error::from_yaml(what, bytes, err)
+/// The [`Error`] for a refusal of the YAML door, reading a `what`.
+pub fn error_from_yaml(what: &'static str, err: YamlError) -> Error {
+    Error::from_yaml(what, err)
 }
 
 #[cfg(test)]

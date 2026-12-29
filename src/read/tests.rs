@@ -1,6 +1,7 @@
 //! Unit tests for the two steps every read takes: which error each failure is.
 
 use super::*;
+use crate::Reason;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -43,13 +44,31 @@ fn unknown_key_error_carries_path_and_location() {
 #[test]
 fn non_finite_is_rejected_before_typed_parse() {
     // Guard order: the finiteness check runs on pass 1, so `.inf`
-    // is a `NonFinite`, never a located type error.
+    // is not finite, never a value of the wrong type.
     let err = parse_checked::<Doc>("items:\n  - name: .inf\n").expect_err("reject");
-    assert!(matches!(err, Error::NonFinite("doc")), "got: {err:?}");
+    assert_eq!(
+        err,
+        Error::Located {
+            what: "doc",
+            path: "items[0].name".into(),
+            line: 2,
+            column: 11,
+            reason: Reason::NonFinite,
+            message: "the number `inf` is not finite; NaN and infinity are not allowed".into(),
+        }
+    );
 }
 
 #[test]
-fn malformed_yaml_surfaces_as_parse_error() {
+fn malformed_yaml_surfaces_as_a_syntax_error() {
     let err = parse_checked::<Doc>("items: [unterminated\n").expect_err("reject");
-    assert!(matches!(err, Error::Parse(_)), "got: {err:?}");
+    assert_eq!(
+        err,
+        Error::Syntax {
+            what: "doc",
+            line: 1,
+            column: 8,
+            message: "unclosed bracket '[' at line 1, column 8".into(),
+        }
+    );
 }

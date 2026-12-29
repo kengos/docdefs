@@ -2,7 +2,7 @@
 //! `parse_definitions`.
 
 use super::parse_definitions;
-use crate::Error;
+use crate::{Error, Limit};
 
 /// A string schema with `count` display formats.
 fn field(count: usize) -> String {
@@ -17,23 +17,25 @@ fn total(schema: &str) -> String {
     format!("type: object\nproperties:\n  total: {schema}\n")
 }
 
-/// The whole refusal.
-fn refused(yaml: &str, path: &str, why: &str) {
-    let err = parse_definitions(yaml).expect_err("the definitions are refused");
-    let Error::Located {
-        what,
-        path: at,
-        line,
-        column,
-        message,
-    } = &err
-    else {
-        panic!("{err:?}")
-    };
+/// The whole refusal, over `limit` with 257 of what it allows 256 of.
+fn refused_for(limit: Limit, yaml: &str, path: &str, why: &str) {
     assert_eq!(
-        (*what, at.as_str(), *line, *column, message.as_str()),
-        ("definitions", path, 0, 0, why)
+        parse_definitions(yaml).map(|_| ()),
+        Err(Error::OverLimit {
+            what: "definitions",
+            limit,
+            most: 256,
+            given: Some(257),
+            path: Some(path.into()),
+            line: 0,
+            column: 0,
+            message: why.into(),
+        })
     );
+}
+
+fn refused(yaml: &str, path: &str, why: &str) {
+    refused_for(Limit::DisplayFormats, yaml, path, why);
 }
 
 const TOO_MANY: &str = "`displayFormats` lists more than 256 formats";
@@ -77,7 +79,8 @@ fn the_enum_of_the_field_is_refused_first() {
         "type: string",
         &format!("type: string, enum: [{}]", vec!["a"; 257].join(", ")),
     );
-    refused(
+    refused_for(
+        Limit::EnumValues,
         &total(&schema),
         "properties.total",
         "`enum` lists more than 256 values",

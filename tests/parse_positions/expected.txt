@@ -1,5 +1,6 @@
 ## definitions-bad-type-variant.yml
 located definitions
+reason: unknown_variant
 path: properties.name.type
 line: 4
 column: 11
@@ -7,6 +8,7 @@ message: properties.name.type: unknown variant `strin`, expected one of `string`
 
 ## definitions-duplicate-key.yml
 located definitions
+reason: duplicate_key
 path: properties.name
 line: 5
 column: 5
@@ -14,6 +16,7 @@ message: the key `type` appears twice in one mapping
 
 ## definitions-empty-value-enum.yml
 located definitions
+reason: shape
 path: properties.name.enum
 line: 5
 column: 9
@@ -21,6 +24,7 @@ message: properties.name.enum: a list is needed here, but there is no value (an 
 
 ## definitions-empty-value-properties.yml
 located definitions
+reason: shape
 path: properties
 line: 2
 column: 11
@@ -28,13 +32,17 @@ message: properties: a mapping is needed here, but there is no value (an empty m
 
 ## definitions-empty-value-property.yml
 located definitions
+reason: shape
 path: properties.name
 line: 3
 column: 7
 message: properties.name: a mapping is needed here, but there is no value (an empty mapping is `{}`) at line 3, column 7
 
 ## definitions-key-path-too-long.yml
-located definitions
+over-limit definitions
+limit: key_path
+most: 1000
+given: 1001
 path: properties.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk…
 line: 0
 column: 0
@@ -42,6 +50,7 @@ message: a key path is longer than 1000 characters
 
 ## definitions-local-tag.yml
 located definitions
+reason: tag
 path: properties.name
 line: 4
 column: 5
@@ -49,6 +58,7 @@ message: local YAML tags (`!name`) are not supported
 
 ## definitions-non-string-property-key.yml
 located definitions
+reason: non_string_key
 path: properties
 line: 3
 column: 3
@@ -56,6 +66,7 @@ message: mapping key `1` is not a string; every key must be one (quote it if it 
 
 ## definitions-null-properties.yml
 located definitions
+reason: shape
 path: properties
 line: 2
 column: 13
@@ -63,6 +74,7 @@ message: properties: a mapping is needed here, but there is no value (an empty m
 
 ## definitions-quoted-number.yml
 located definitions
+reason: shape
 path: properties.name.maxLength
 line: 5
 column: 16
@@ -70,20 +82,31 @@ message: properties.name.maxLength: invalid u64 at line 5, column 16
 
 ## definitions-root-not-object.yml
 located definitions
+reason: root_not_object
 path: type
 line: 0
 column: 0
 message: the definitions root must be `type: object` with `properties`
 
 ## definitions-signed-nan-bound.yml
-non-finite definitions
+located definitions
+reason: non_finite
+path: properties.name.minimum
+line: 5
+column: 14
+message: the number `+.nan` is not finite; NaN and infinity are not allowed
 
 ## definitions-syntax-bad-indent.yml
-parse
+syntax definitions
+line: 5
+column: 4
 message: while parsing a block mapping, did not find expected key at line 5, column 4
 
 ## definitions-too-many-display-formats.yml
-located definitions
+over-limit definitions
+limit: display_formats
+most: 256
+given: 257
 path: properties.total
 line: 0
 column: 0
@@ -91,6 +114,7 @@ message: `displayFormats` lists more than 256 formats
 
 ## definitions-unknown-property-key.yml
 located definitions
+reason: unknown_key
 path: properties.name.lable
 line: 5
 column: 5
@@ -98,6 +122,7 @@ message: properties.name.lable: unknown field `lable`, expected one of `type`, `
 
 ## params-duplicate-key.yml
 located params
+reason: duplicate_key
 path: order
 line: 3
 column: 3
@@ -110,28 +135,44 @@ ok null
 ok {"order":{"total":1.8446744073709552e+19}}
 
 ## params-nesting-125-levels.yml
-located params
+over-limit params
+limit: depth
+most: 120
+given: (unknown)
 path: deep[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][…
 line: 1
 column: 126
 message: the document nests deeper than 120 levels
 
 ## params-non-finite.yml
-non-finite params
+located params
+reason: non_finite
+path: order.total
+line: 2
+column: 10
+message: the number `NaN` is not finite; NaN and infinity are not allowed
 
 ## params-non-string-key.yml
 located params
+reason: non_string_key
 path: totals
 line: 2
 column: 3
 message: mapping key `2024` is not a string; every key must be one (quote it if it is a name)
 
 ## params-number-past-f64.yml
-non-finite params
+located params
+reason: non_finite
+path: past_f64
+line: 1
+column: 11
+message: the number `inf` is not finite; NaN and infinity are not allowed
 
 ## params-scalar-edges.yml
 ok {"base":{"x":1},"merged":{"<<":{"x":1},"y":2},"octal":17.0,"octal_prefixed":15,"past_128_bits":1e+40,"standard_tag":"5","underscored":1000,"yes":"yes"}
 
 ## params-syntax-unclosed-brace.yml
-parse
+syntax params
+line: 1
+column: 11
 message: unclosed bracket '{' at line 1, column 11

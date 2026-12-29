@@ -54,17 +54,28 @@ fn the_content_under_every_anchor_is_bounded_by_one_total() {
 }
 
 #[test]
-fn a_document_past_a_limit_is_a_parse_error_of_both_doors() {
+fn a_document_past_a_limit_is_over_it_at_both_doors() {
     let input = anchored_lists(200_001);
-    for err in [
-        parse_params(&input).map(|_| ()).expect_err("params"),
+    let refused = |what, err| {
+        let expected = Error::OverLimit {
+            what,
+            limit: Limit::AnchoredValues,
+            most: 200_000,
+            given: None,
+            path: None,
+            line: 2,
+            column: 300_003,
+            message: format!("{ANCHORED_EVENTS} at line 2, column 300003").into(),
+        };
+        assert_eq!(err, expected);
+    };
+    refused("params", parse_params(&input).expect_err("params"));
+    refused(
+        "definitions",
         parse_definitions(&input)
             .map(|_| ())
             .expect_err("definitions"),
-    ] {
-        let Error::Parse(message) = &err else { panic!("{err:?}") };
-        assert!(message.starts_with(ANCHORED_EVENTS), "{err:?}");
-    }
+    );
 }
 
 #[test]
