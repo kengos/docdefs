@@ -1,0 +1,6 @@
+type: object
+properties:
+  status:
+    type: string
+    example: &entry { value: sent }
+    enum: [draft, *entry]

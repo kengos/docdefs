@@ -1,0 +1,6 @@
+type: object
+properties:
+  status:
+    type: string
+    example: &entry { value: sent, lable: 送付済み }
+    enum: [draft, *entry]
