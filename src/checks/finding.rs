@@ -98,8 +98,10 @@ impl Finding {
         }
     }
 
-    /// The dotted key the problem is at, unsanitized; empty for
-    /// [`Finding::RootNotObject`], which is about the whole document.
+    /// The dotted key the problem is at, unsanitized. It is empty for a finding
+    /// about the whole document, such as [`Finding::RootNotObject`], and also for
+    /// a finding at a top-level key whose name is empty: [`Self::code`] tells
+    /// which.
     pub fn key(&self) -> &str {
         match self {
             Finding::FormatIgnored { key, .. }

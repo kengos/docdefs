@@ -89,9 +89,12 @@ problem at all.
 | --- | --- |
 | `let checked = check_params_within(&defs, &params, 100, &mut \|finding\| show(finding));` | `let findings = check_params(&defs, &params, 100);`, then `for finding in findings.reported { show(finding) }` |
 | `checked.unreported` | `findings.unreported` |
-| `check_params(&defs, &params, &mut \|finding\| show(finding));` | `check_params(&defs, &params, keep)`, with the most findings you want as `keep` |
+| `check_params(&defs, &params, &mut \|finding\| show(finding));` | `check_params(&defs, &params, keep)`, with the most findings you will show as `keep`. The findings are now held in a list, so `usize::MAX` keeps every one in memory |
 | `check_definitions(&defs, &mut \|finding\| show(finding));` | `check_definitions(&defs, keep)` in the same way; it had no limit |
 | `Checked`, `Report` | removed |
+
+`check_definitions` reported every finding; it now reports the first `keep` and
+counts the others in `unreported`, as `check_params` does.
 
 Params whose outermost value is not an object were not checked, and nothing said
 so. Now:

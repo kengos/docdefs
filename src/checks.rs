@@ -1,8 +1,9 @@
 //! The checks of a definitions schema and of params against it.
 //!
 //! Each check returns [`Findings`], and the caller decides how to say them. It
-//! reports up to a number of findings and counts the rest, so a hostile params
-//! document that breaks the schema at every key is not held in memory twice.
+//! reports up to the number of findings the caller gives and only counts the
+//! rest, so what a check holds in memory is set by that number and not by a
+//! hostile params document that breaks the schema at every key.
 
 mod definitions;
 mod finding;

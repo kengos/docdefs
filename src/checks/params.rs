@@ -19,6 +19,10 @@ mod expected;
 /// [`Findings::reported`], and the rest are counted in
 /// [`Findings::unreported`].
 ///
+/// `keep` is the most findings the result holds, each with a key of up to
+/// [`MAX_FINDING_KEY`](crate::MAX_FINDING_KEY) characters: for params you do not
+/// trust, give the number you would show, not `usize::MAX`.
+///
 /// The walk descends only where the schema declares a matching object
 /// property, so a hostile params document cannot drive unbounded recursion: an
 /// unknown key is reported at its top and never entered. A key that `required`
@@ -52,19 +56,17 @@ pub fn check_params(defs: &Definitions, params: &Value, keep: usize) -> Findings
     let mut tally = Tally::new(keep);
     let nothing = Map::new();
     let root = match params {
-        Value::Object(object) => Some(object),
-        Value::Null => Some(&nothing),
-        _ => None,
-    };
-    match root {
-        Some(object) => {
-            let fields = Fields::of_root(defs);
-            check_object(&mut Trail::default(), &fields, object, &mut tally);
+        Value::Object(object) => object,
+        Value::Null => &nothing,
+        other => {
+            tally.add(|| Finding::RootNotObject {
+                actual: json_type(other),
+            });
+            return tally.finish();
         }
-        None => tally.add(|| Finding::RootNotObject {
-            actual: json_type(params),
-        }),
-    }
+    };
+    let fields = Fields::of_root(defs);
+    check_object(&mut Trail::default(), &fields, root, &mut tally);
     tally.finish()
 }
 

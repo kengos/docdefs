@@ -102,6 +102,10 @@ fn definitions_are_reported_up_to_the_number_asked_for() {
 
 #[test]
 fn every_finding_has_a_name_and_a_place() {
+    assert_eq!(
+        (missing_code().code(), missing_code().key()),
+        ("missing_required", "code")
+    );
     let key = || "a.b".to_string();
     for (finding, code, at) in [
         (

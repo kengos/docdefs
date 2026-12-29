@@ -58,8 +58,10 @@ properties:
   which are data: your program decides which are errors and how to word them.
 - `check_params` and `check_definitions` return `Findings`: the first ones, up to
   the number you give, in `reported`, and the count of the others in
-  `unreported`. `is_empty` says whether there is no problem at all.
-- Params whose outermost value is not an object (a list, a string) are one
+  `unreported`. `is_empty` says whether there is no problem at all. The number is
+  the most findings the result holds, each with a key of up to 1,000 characters:
+  for params you do not trust, give the number you would show, not `usize::MAX`.
+- Params whose outermost value is not an object (a list, a string, a number or a boolean) are one
   finding, `RootNotObject`. The `null` of an empty document is checked as an empty
   object, so each required key is missing.
 - `code()` is the fixed name of a finding (`missing_required`) and `key()` is where

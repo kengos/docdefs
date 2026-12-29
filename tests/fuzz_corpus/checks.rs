@@ -30,6 +30,13 @@ pub fn check(text: &str, keep: impl Fn(usize) -> usize) -> Option<Vec<Finding>> 
 fn first_of_all(keep: impl Fn(usize) -> usize, check: impl Fn(usize) -> Findings) -> Vec<Finding> {
     let all = check(usize::MAX);
     assert_eq!(all.unreported, 0);
+    for finding in &all.reported {
+        assert!(!finding.code().is_empty());
+        assert!(finding.key().chars().count() <= 1001, "{}", finding.code());
+        if matches!(finding, Finding::RootNotObject { .. }) {
+            assert_eq!(finding.key(), "");
+        }
+    }
     let count = all.reported.len();
     let keep = keep(count);
     let first = check(keep);

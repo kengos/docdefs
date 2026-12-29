@@ -2,7 +2,7 @@
 //! of the others.
 
 use super::{definitions, every, params_findings};
-use crate::{Finding, Findings, Schema, check_definitions, check_params};
+use crate::{FieldType, Finding, Findings, Schema, SchemaType, check_definitions, check_params};
 use serde_json::json;
 
 fn findings(reported: Vec<Finding>, unreported: u64) -> Findings {
@@ -178,8 +178,21 @@ properties:
   d: { type: object, properties: { e: { type: integer, format: date-time } } }
 "#,
     );
-    let all = every(check_definitions(&defs, usize::MAX));
-    assert_eq!(all.len(), 4, "{all:?}");
+    let ignored = |key: &str, format: &str, schema_type| Finding::FormatIgnored {
+        key: key.into(),
+        format: format.into(),
+        schema_type,
+    };
+    let all = vec![
+        ignored("a", "currency", SchemaType::String),
+        Finding::EnumLabelsIgnored {
+            key: "b".into(),
+            field_type: FieldType::Date,
+        },
+        ignored("c", "date", SchemaType::Number),
+        ignored("d.e", "date-time", SchemaType::Integer),
+    ];
+    assert_eq!(every(check_definitions(&defs, usize::MAX)), all);
     for keep in 0..=5 {
         let reported = keep.min(4);
         assert_eq!(
