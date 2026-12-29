@@ -199,6 +199,11 @@ fn node_count_past_the_cap_is_an_error() {
             message: "definitions declare more than 4096 schema nodes".into(),
         }
     );
+    assert_eq!(
+        err.to_string(),
+        "definitions is over a limit at `properties.past`: definitions declare more than 4096 \
+         schema nodes"
+    );
 }
 
 #[test]

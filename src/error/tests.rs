@@ -3,7 +3,7 @@
 //! functions. (`definitions/tests/` has the limits of a schema.)
 
 use super::*;
-use crate::yaml::on_a_deep_document_stack;
+use crate::yaml::{Value, on_a_deep_document_stack};
 use crate::{parse_definitions, parse_params};
 
 fn params(input: &str) -> Error {
@@ -159,6 +159,100 @@ fn a_wrong_type_is_named_and_what_has_no_name_is_a_shape() {
     );
 }
 
+/// A key twice in one mapping of a tree built by hand: the door refuses one in a
+/// document, and no type of definitions reads two keys as one field.
+#[test]
+fn a_field_given_twice_is_a_shape() {
+    #[derive(Debug, serde::Deserialize)]
+    struct Named {
+        #[expect(dead_code, reason = "read only to make serde check it")]
+        name: String,
+    }
+    let entry = |value: &str| ("name".to_owned(), Value::String(value.to_owned()));
+    let tree = Value::Mapping(vec![entry("a"), entry("b")]);
+    let refused = crate::yaml::from_value::<Named>(&tree).expect_err("refused");
+    assert_eq!(
+        Error::from_yaml("doc", refused),
+        located("doc", (".", 0, 0), Reason::Shape, "duplicate field `name`")
+    );
+}
+
+/// The parser refuses the first two in words of its own, with no fault. A labeled
+/// `enum` entry reports the other two as messages of its own.
+#[test]
+fn what_definitions_refuse_in_their_own_words_is_a_shape() {
+    for (input, at, message) in [
+        (
+            "type: object\ntitle: [a]\n".to_owned(),
+            ("title", 2, 8),
+            "title: expected string scalar at line 2, column 8",
+        ),
+        (
+            "type: object\nproperties: 5\n".to_owned(),
+            ("properties", 2, 13),
+            "properties: expected mapping start at line 2, column 13",
+        ),
+        (
+            property("type: string, enum: [{ value: a, lable: b }]"),
+            ("properties.a.enum[0]", 3, 29),
+            "properties.a.enum[0]: unknown field `lable`, expected `value` or `label` at line 3, \
+             column 29",
+        ),
+        (
+            property("type: string, enum: [{ value: a }]"),
+            ("properties.a.enum[0]", 3, 29),
+            "properties.a.enum[0]: missing field `label` at line 3, column 29",
+        ),
+    ] {
+        assert_eq!(
+            definitions(&input),
+            located("definitions", at, Reason::Shape, message)
+        );
+    }
+    let fault = |input: &str| {
+        let refused = crate::yaml::from_str::<crate::Definitions>(input).map(|_| ());
+        refused.expect_err("refused").fault.map(|fault| *fault)
+    };
+    assert_eq!(fault("type: object\ntitle: [a]\n"), None);
+    assert_eq!(
+        fault(&property("type: string, enum: [{ value: a }]")),
+        Some(Fault::Custom("missing field `label`".to_owned()))
+    );
+}
+
+/// The fields of a `YamlError` are public, so a caller can change them to what
+/// no read reports. The kind decides, as it does in `located_message`.
+#[test]
+fn the_kind_of_a_refusal_decides_when_its_limit_does_not_match() {
+    let mut unnamed = crate::yaml::parse(&" ".repeat(16_777_217)).expect_err("refused");
+    assert_eq!(unnamed.kind, YamlErrorKind::OverLimit);
+    unnamed.over = None;
+    assert_eq!(
+        crate::internal::error_from_yaml("doc", unnamed),
+        Error::Syntax {
+            what: "doc",
+            line: 0,
+            column: 0,
+            message: "the input is 16777217 bytes, over the 16777216-byte input cap".into(),
+        }
+    );
+    let mut duplicate = crate::yaml::parse("a: 1\na: 2\n").expect_err("refused");
+    duplicate.over = Some(Over {
+        limit: Limit::Depth,
+        most: 120,
+        given: None,
+    });
+    assert_eq!(
+        crate::internal::error_from_yaml("doc", duplicate),
+        located(
+            "doc",
+            (".", 2, 1),
+            Reason::DuplicateKey,
+            "the key `a` appears twice in one mapping"
+        )
+    );
+}
+
 #[test]
 fn every_rule_of_a_schema_is_a_reason() {
     let at = |path| (path, 0, 0);
@@ -294,8 +388,14 @@ fn params_over_a_limit_the_parser_counts() {
         )
     );
     // A list, 3,999,999 values, and one more.
+    let err = params(&format!("[1{}]", ",1".repeat(3_999_999)));
     assert_eq!(
-        params(&format!("[1{}]", ",1".repeat(3_999_999))),
+        err.to_string(),
+        "params is over a limit: the document holds more than 4000000 keys, values, lists and \
+         mappings in all, aliases expanded at line 1, column 8000000"
+    );
+    assert_eq!(
+        err,
         counted(
             Limit::Nodes,
             4_000_000,

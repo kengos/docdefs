@@ -24,6 +24,13 @@ a limit, or breaks a rule at one place.
 `"duplicate_key"`. `Limit::setting` is the limit whose number decides another
 one. Both types may gain names in a minor version.
 
+The `Error` of a typed read stopped by a limit the parser counts itself has
+`path: None`, and the message still starts with the path of the field it was
+reading. No read of definitions or params is stopped by one there.
+
+`docdefs::internal::error_from_yaml(what, err)` no longer takes the size of the
+input; the refusal has it.
+
 In `docdefs::yaml`:
 
 | 0.1 | 0.2.0 |

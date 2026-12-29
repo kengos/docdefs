@@ -19,7 +19,7 @@ use docdefs::{
     resolve_path,
 };
 use std::collections::BTreeMap;
-use yaml::{Trip, round_trip};
+use yaml::{Trip, limit_of, round_trip};
 
 mod yaml;
 
@@ -136,6 +136,20 @@ fn what_is_written_can_be_over_the_size_of_an_input() {
     // The alias stands for its text, so 8 MiB twice are written.
     let text = format!("[&a {}, *a]", "x".repeat(8 * 1024 * 1024));
     assert_eq!(round_trip(&text), Trip::Outgrown(Limit::InputBytes));
+}
+
+#[test]
+fn a_refusal_for_its_size_of_a_text_that_is_not_over_it_breaks_the_property() {
+    let over = " ".repeat(16_777_217);
+    let mut refusal = docdefs::yaml::parse(&over)
+        .map(|_| ())
+        .expect_err("over the size");
+    assert_eq!(limit_of(&refusal, &over), Some(Limit::InputBytes));
+    // The refusal gives another size than the text has.
+    assert_eq!(limit_of(&refusal, &format!("{over} ")), None);
+    // It gives the text's own size, which is the limit and not over it.
+    refusal.over.as_mut().expect("a limit").given = Some(16_777_216);
+    assert_eq!(limit_of(&refusal, &over[1..]), None);
 }
 
 #[test]

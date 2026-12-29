@@ -65,8 +65,9 @@ pub enum Error {
         most: usize,
         /// What the document has, when it was counted to the end.
         given: Option<usize>,
-        /// Where the document goes over it; `None` for a limit that is not on a
-        /// part of its tree.
+        /// The path of the node that goes over it, where the reader has one: the
+        /// depth of the document's tree, and every limit of a schema. `None`
+        /// otherwise.
         path: Option<Echo>,
         line: usize,
         column: usize,
@@ -102,13 +103,18 @@ pub enum Reason {
     Tag,
     /// A NaN, or a number that is infinite.
     NonFinite,
-    /// A key that does not exist there.
+    /// A key that does not exist there. A mistyped key inside a labeled `enum`
+    /// entry is [`Reason::Shape`].
     UnknownKey,
-    /// A key that must be there is not.
+    /// A key that must be there is not. A key missing from a labeled `enum`
+    /// entry is [`Reason::Shape`].
     MissingKey,
-    /// A value of another type than the one that belongs there, where the type
-    /// that is read reports it. The YAML parser refuses most such values of a
-    /// document itself, and those are [`Reason::Shape`].
+    /// A value of another type than the one that belongs there, as `serde`
+    /// reports it when a type is read from a tree
+    /// ([`crate::yaml::from_value`]). `parse_definitions` and `parse_params` do
+    /// not return it in this version: the YAML parser refuses such a value of a
+    /// document in its own words, and that is [`Reason::Shape`] (under the
+    /// `type` of a schema, [`Reason::UnknownVariant`]).
     WrongType,
     /// A name that is not one of the names that can be there.
     UnknownVariant,
@@ -177,21 +183,24 @@ impl Error {
             over,
             fault,
         } = err;
-        if let Some(Over { limit, most, given }) = over {
-            return Error::OverLimit {
-                what,
-                limit,
-                most,
-                given,
-                path,
-                line,
-                column,
-                message,
-            };
-        }
-        let reason = match kind {
-            // The door names the limit whenever it reports one.
-            YamlErrorKind::Syntax | YamlErrorKind::OverLimit => {
+        // The kind decides, as it does in `YamlError::located_message`; `over`
+        // is read for `OverLimit` only.
+        let reason = match (kind, over) {
+            (YamlErrorKind::OverLimit, Some(Over { limit, most, given })) => {
+                return Error::OverLimit {
+                    what,
+                    limit,
+                    most,
+                    given,
+                    path,
+                    line,
+                    column,
+                    message,
+                };
+            }
+            // The door names the limit whenever it reports one, so `None` is
+            // from a caller that changed the error: its fields are public.
+            (YamlErrorKind::Syntax, _) | (YamlErrorKind::OverLimit, None) => {
                 return Error::Syntax {
                     what,
                     line,
@@ -199,12 +208,12 @@ impl Error {
                     message,
                 };
             }
-            YamlErrorKind::NonStringKey => Reason::NonStringKey,
-            YamlErrorKind::DuplicateKey => Reason::DuplicateKey,
-            YamlErrorKind::NonFinite => Reason::NonFinite,
-            YamlErrorKind::Tag => Reason::Tag,
-            YamlErrorKind::Shape => shape_reason(fault.as_deref()),
-            YamlErrorKind::Write => Reason::Write,
+            (YamlErrorKind::NonStringKey, _) => Reason::NonStringKey,
+            (YamlErrorKind::DuplicateKey, _) => Reason::DuplicateKey,
+            (YamlErrorKind::NonFinite, _) => Reason::NonFinite,
+            (YamlErrorKind::Tag, _) => Reason::Tag,
+            (YamlErrorKind::Shape, _) => shape_reason(fault.as_deref()),
+            (YamlErrorKind::Write, _) => Reason::Write,
         };
         Error::Located {
             what,

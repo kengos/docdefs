@@ -61,12 +61,16 @@ pub fn round_trip(text: &str) -> Trip {
 /// It cannot be over any other. Its nodes and its depth are those of the tree,
 /// which the first read counted with the aliases expanded, and it has no
 /// anchor, alias or tag.
-fn limit_of(refusal: &YamlError, written: &str) -> Option<Limit> {
+///
+/// The size is known here, so `written` must be over it and not only be refused
+/// for it. The text of the scalars is not, so the refusal is taken at its word.
+pub fn limit_of(refusal: &YamlError, written: &str) -> Option<Limit> {
+    const MOST: usize = 16 * 1024 * 1024;
     let over = refusal.over?;
-    let expected = match over.limit {
-        Limit::InputBytes => Some(written.len()),
-        Limit::TextBytes => None,
-        _ => return None,
+    let can_be = match over.limit {
+        Limit::InputBytes => written.len() > MOST && over.given == Some(written.len()),
+        Limit::TextBytes => over.given.is_none(),
+        _ => false,
     };
-    (over.most == 16 * 1024 * 1024 && over.given == expected).then_some(over.limit)
+    (can_be && over.most == MOST).then_some(over.limit)
 }
