@@ -21,6 +21,19 @@ pub enum FieldType {
 }
 
 impl FieldType {
+    /// Every field type, for [`Self::from_name`] to search.
+    const ALL: [Self; 9] = [
+        Self::String,
+        Self::Number,
+        Self::Currency,
+        Self::Datetime,
+        Self::Date,
+        Self::Quantity,
+        Self::Percentage,
+        Self::Boolean,
+        Self::Image,
+    ];
+
     /// The type's name, as spelled in `{key:type}` overrides and reported
     /// by diagnostics that name a field's effective type.
     pub fn as_str(self) -> &'static str {
@@ -39,20 +52,24 @@ impl FieldType {
 
     /// Parses a type name as used in `{key:type}` interpolation overrides.
     pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "string" => Some(Self::String),
-            "number" => Some(Self::Number),
-            "currency" => Some(Self::Currency),
-            "datetime" => Some(Self::Datetime),
-            "date" => Some(Self::Date),
-            "quantity" => Some(Self::Quantity),
-            "percentage" => Some(Self::Percentage),
-            "boolean" => Some(Self::Boolean),
-            "image" => Some(Self::Image),
-            _ => None,
-        }
+        Self::ALL
+            .into_iter()
+            .find(|field_type| field_type.as_str() == name)
     }
 }
+
+/// The formats that carry a meaning: the name, the types it may sit on, and
+/// the field type it makes of them.
+const FORMATS: [(&str, &[SchemaType], FieldType); 6] = [
+    ("date-time", &[SchemaType::String], FieldType::Datetime),
+    ("date", &[SchemaType::String], FieldType::Date),
+    ("image", &[SchemaType::String], FieldType::Image),
+    ("currency", NUMERIC, FieldType::Currency),
+    ("percentage", NUMERIC, FieldType::Percentage),
+    ("quantity", NUMERIC, FieldType::Quantity),
+];
+
+const NUMERIC: &[SchemaType] = &[SchemaType::Number, SchemaType::Integer];
 
 impl Schema {
     /// The field type this leaf maps to (see [`Schema::mapped`]).
@@ -73,22 +90,16 @@ impl Schema {
         let Some(format) = self.format.as_deref() else {
             return (base, false);
         };
-        let semantic = match (self.schema_type, format) {
-            (SchemaType::String, "date-time") => Some(FieldType::Datetime),
-            (SchemaType::String, "date") => Some(FieldType::Date),
-            (SchemaType::String, "image") => Some(FieldType::Image),
-            (SchemaType::Number | SchemaType::Integer, "currency") => Some(FieldType::Currency),
-            (SchemaType::Number | SchemaType::Integer, "percentage") => Some(FieldType::Percentage),
-            (SchemaType::Number | SchemaType::Integer, "quantity") => Some(FieldType::Quantity),
-            _ => None,
+        let Some((_, sits_on, refined)) = FORMATS.iter().find(|(name, ..)| *name == format) else {
+            return (base, false);
         };
-        if let Some(refined) = semantic {
-            return (refined, false);
+        if sits_on.contains(&self.schema_type) {
+            (*refined, false)
+        } else {
+            (base, true)
         }
-        let known = matches!(
-            format,
-            "date-time" | "date" | "image" | "currency" | "percentage" | "quantity"
-        );
-        (base, known)
     }
 }
+
+#[cfg(test)]
+mod tests;
