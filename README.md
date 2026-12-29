@@ -17,7 +17,7 @@ definitions. It does no drawing, no I/O and no network access.
 
 ```toml
 [dependencies]
-docdefs = "0.1.2"
+docdefs = "0.2.0"
 ```
 
 ```rust
@@ -207,7 +207,7 @@ both.
 
 ## Versions
 
-Before 1.0, a minor version (0.2.0) may hold breaking changes and a patch
+Before 1.0, a minor version (0.3.0) may hold breaking changes and a patch
 version does not. A new `Error` variant counts as breaking, so a `match` over
 every variant is safe. A new `Finding`, `Limit` or `Reason` does not, nor does
 a more exact `Reason` for what was `Reason::Shape`, nor a new `FieldType`: a

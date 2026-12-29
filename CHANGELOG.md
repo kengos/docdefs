@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.2.0)
+## 0.2.0
 
 The limits a document is read under can be set. Breaking: an error now says by
 type whether a document is not well-formed, over a limit, or breaks a rule at one
