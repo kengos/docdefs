@@ -2,6 +2,7 @@
 
 use crate::error::Error;
 use crate::read;
+use crate::yaml::Value as Node;
 use serde_json::Value;
 
 /// Parses params from JSON or YAML into a JSON value tree, through the YAML
@@ -9,8 +10,25 @@ use serde_json::Value;
 /// are refused there: `serde_json` would silently turn them into `null`,
 /// hiding data problems from the checks.
 pub fn parse_params(input: &str) -> Result<Value, Error> {
-    let doc = read::document(input, "params")?;
-    Ok(serde_json::to_value(doc.into_tree())?)
+    Ok(json(read::document(input, "params")?.into_tree()))
+}
+
+/// The tree as JSON. Of two entries with one key the later one stays, and a
+/// number that is not finite is `null`; a document's tree has neither.
+fn json(tree: Node) -> Value {
+    match tree {
+        Node::Null => Value::Null,
+        Node::Bool(b) => Value::from(b),
+        Node::Int(n) => Value::from(n),
+        Node::UInt(n) => Value::from(n),
+        Node::Float(f) => Value::from(f),
+        Node::String(s) => Value::from(s),
+        Node::Sequence(items) => items.into_iter().map(json).collect(),
+        Node::Mapping(entries) => entries
+            .into_iter()
+            .map(|(key, value)| (key, json(value)))
+            .collect(),
+    }
 }
 
 /// Resolves a dotted binding path like `order.code` against a params tree.

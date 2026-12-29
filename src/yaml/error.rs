@@ -4,23 +4,18 @@
 use super::fault::Fault;
 use super::parser::{Place, Refusal, RefusalKind};
 use crate::echo::Echo;
+use crate::limit::Limit;
 use thiserror::Error;
 
 /// Why the door refused a document, or could not write a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum YamlErrorKind {
-    /// Over [`super::MAX_INPUT_BYTES`]; nothing was read.
-    TooLarge,
-    /// Refused by the parser itself: not well-formed YAML, a value its
-    /// standard tag cannot be read as (`!!int abc`), or a document over a
-    /// limit on what it holds in all: [`super::MAX_ALIAS_EVENTS`] events
-    /// replayed by aliases, 200,000 values under anchors, 16 MiB of text and
-    /// 4,000,000 keys, values, lists and mappings with the aliases expanded,
-    /// and 16 MiB of text copied for the anchors.
+    /// Over one of the limits on a document: [`YamlError::over`] says which.
+    OverLimit,
+    /// Refused by the parser itself: not well-formed YAML, or a value its
+    /// standard tag cannot be read as (`!!int abc`).
     Syntax,
-    /// Nested deeper than [`super::MAX_DEPTH`].
-    TooDeep,
     /// A mapping key that is not a string.
     NonStringKey,
     /// The same key twice in one mapping.
@@ -37,6 +32,29 @@ pub enum YamlErrorKind {
     Write,
 }
 
+/// The limit a document is over.
+///
+/// ```
+/// use docdefs::{Limit, yaml};
+///
+/// let refused = yaml::parse(&" ".repeat(16_777_217)).unwrap_err();
+/// assert_eq!(refused.kind, yaml::YamlErrorKind::OverLimit);
+/// let over = refused.over.unwrap();
+/// assert_eq!((over.limit, over.most), (Limit::InputBytes, 16_777_216));
+/// assert_eq!(over.given, Some(16_777_217));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Over {
+    /// Which limit.
+    pub limit: Limit,
+    /// Its value when the document was read.
+    pub most: usize,
+    /// What the document has, when the door counts that far: it stops reading
+    /// at the limit, so only the size of the input is known.
+    pub given: Option<usize>,
+}
+
 /// A refusal, located as far as the door can locate it.
 ///
 /// Every text field is an [`Echo`]: a key or a path is the document's, which
@@ -49,7 +67,8 @@ pub struct YamlError {
     pub kind: YamlErrorKind,
     /// Where in the tree: the mapping holding a refused key, the node a
     /// refused value sits at, or the field a typed read failed on. `None`
-    /// when the failure is not in the tree (a size refusal, a syntax error).
+    /// when the failure is not in the tree (a syntax error, and every limit but
+    /// the depth of the tree).
     /// The root is spelled `.`.
     pub path: Option<Echo>,
     /// 1-based line, or 0 when the location is unavailable.
@@ -58,6 +77,9 @@ pub struct YamlError {
     pub column: usize,
     /// The reason, in English.
     pub message: Echo,
+    /// The limit the document is over: `Some` when [`Self::kind`] is
+    /// [`YamlErrorKind::OverLimit`].
+    pub over: Option<Over>,
     /// What a typed read failed on, for comparing two failures without
     /// matching their text (see [`crate::internal`]). `None` for every other
     /// error, so two errors alike in every shown field still differ when only
@@ -69,14 +91,24 @@ pub struct YamlError {
 impl YamlError {
     /// The message with where it happened, for a door whose error is one
     /// string. A typed read's message already names its field and the
-    /// parser's line/column, and a syntax error its line/column, so those
-    /// are returned as they are; any other refusal gains its path and, when
-    /// known, its line/column — after the message, so a long path is what
-    /// a bounded rendering clips, not the reason.
+    /// parser's line/column, and a syntax error or a limit the parser counts
+    /// its line/column, so those are returned as they are; any other refusal
+    /// gains its path and, when known, its line/column — after the message, so
+    /// a long path is what a bounded rendering clips, not the reason.
     pub fn located_message(&self) -> String {
-        if self.kind == YamlErrorKind::Syntax
-            || (self.kind == YamlErrorKind::Shape && self.line > 0)
-        {
+        let says_where = match self.kind {
+            YamlErrorKind::Syntax => true,
+            YamlErrorKind::Shape => self.line > 0,
+            // Only the depth of the tree has a path, and its message has no
+            // place. (A size has neither a path nor a place to add.)
+            YamlErrorKind::OverLimit => self.path.is_none(),
+            YamlErrorKind::NonStringKey
+            | YamlErrorKind::DuplicateKey
+            | YamlErrorKind::NonFinite
+            | YamlErrorKind::Tag
+            | YamlErrorKind::Write => false,
+        };
+        if says_where {
             return self.message.to_string();
         }
         let mut text = self.message.to_string();
@@ -96,7 +128,16 @@ impl YamlError {
             line: 0,
             column: 0,
             message: Echo::from(message.as_ref()),
+            over: None,
             fault: None,
+        }
+    }
+
+    /// The refusal of a document over a limit.
+    pub(super) fn over_limit(over: Over, message: impl AsRef<str>) -> Self {
+        YamlError {
+            over: Some(over),
+            ..YamlError::new(YamlErrorKind::OverLimit, message)
         }
     }
 
@@ -107,24 +148,32 @@ impl YamlError {
 
     /// The refusal of a read the parser stopped. `path` spells where the read
     /// stopped (`None` when it failed after the value was complete, e.g. on
-    /// trailing content). A document the parser cannot read is located by
-    /// line/column alone, so its path is never spelled.
-    ///
-    /// The message of a structural failure starts with the path below the
-    /// root, the way `YamlError`'s one-line display shows a path.
-    pub(super) fn from_refusal(refusal: Refusal, path: impl FnOnce() -> Option<String>) -> Self {
-        let kind = kind_of(refusal.kind);
-        let path = (kind != YamlErrorKind::Syntax).then(path).flatten();
-        let message = match path.as_deref() {
-            Some(at) if kind == YamlErrorKind::Shape && at != "." => {
-                format!("{at}: {}", refusal.message)
+    /// trailing content). A document the parser cannot read, or refuses over a
+    /// limit, is located by line/column alone, so its path is never spelled.
+    pub(super) fn from_refusal(refusal: Refusal, path: &dyn Fn() -> Option<String>) -> Self {
+        let kind = match refusal.kind {
+            RefusalKind::OverLimit { limit, most } => {
+                let over = Over {
+                    limit,
+                    most,
+                    given: None,
+                };
+                return YamlError::over_limit(over, refusal.message).located(refusal.place);
             }
-            _ => refusal.message,
+            RefusalKind::Unreadable => {
+                return YamlError::new(YamlErrorKind::Syntax, refusal.message)
+                    .located(refusal.place);
+            }
+            RefusalKind::LocalTag => YamlErrorKind::Tag,
+            RefusalKind::NonFinite => YamlErrorKind::NonFinite,
+            RefusalKind::NotAList | RefusalKind::NotAMapping | RefusalKind::Mismatch => {
+                YamlErrorKind::Shape
+            }
         };
-        let mut error = YamlError::new(kind, message)
+        let mut error = YamlError::new(kind, refusal.message)
             .with_fault(refusal.fault)
             .located(refusal.place);
-        error.path = path.map(Echo::from);
+        error.path = path().map(Echo::from);
         error
     }
 
@@ -140,17 +189,5 @@ impl YamlError {
             self.column = at.column;
         }
         self
-    }
-}
-
-/// What the door calls a read the parser stopped.
-fn kind_of(refusal: RefusalKind) -> YamlErrorKind {
-    match refusal {
-        RefusalKind::Unreadable => YamlErrorKind::Syntax,
-        RefusalKind::LocalTag => YamlErrorKind::Tag,
-        RefusalKind::NonFinite => YamlErrorKind::NonFinite,
-        RefusalKind::NotAList | RefusalKind::NotAMapping | RefusalKind::Mismatch => {
-            YamlErrorKind::Shape
-        }
     }
 }

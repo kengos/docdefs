@@ -209,6 +209,25 @@ fn the_tree_s_own_error_displays_as_serde_words_it() {
 }
 
 #[test]
+fn the_tree_s_own_error_displays_no_more_than_an_echo_of_the_document() {
+    let line = |key: &str| {
+        let tree = Value::Mapping(vec![(key.to_owned(), Value::Null)]);
+        let err = Entry::deserialize(&tree).expect_err("unknown field");
+        err.to_string()
+    };
+    // An escape sequence, a line break and a right-to-left override.
+    assert_eq!(
+        line("a\u{1b}[2J\nb\u{202e}c"),
+        "unknown field `a[2Jbc`, expected `name`"
+    );
+    // 200 characters, and the mark of a cut.
+    assert_eq!(
+        line(&"k".repeat(1000)),
+        format!("unknown field `{}…", "k".repeat(185))
+    );
+}
+
+#[test]
 fn a_failure_reached_through_an_alias_keeps_its_fault() {
     let fault = from_source::<Vec<Small>>("[{ n: 1, other: &e {} }, *e]");
     assert_eq!(fault, Some(Fault::MissingField("n".to_owned())));

@@ -2,21 +2,31 @@
 //! limits it is given: each lowered one refuses a small document, and the
 //! refusal names its value.
 
+mod located;
+
 use super::Limits;
+use crate::Limit;
 use crate::echo::Echo;
-use crate::yaml::parser::{Read, options, read};
-use crate::yaml::{Document, YamlError, YamlErrorKind, parse, parse_within};
+use crate::yaml::parser::{Place, Read, Refusal, RefusalKind, options, read};
+use crate::yaml::{Document, Over, YamlError, YamlErrorKind, from_str, parse, parse_within};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
+use std::collections::BTreeMap;
 
-/// A refusal without a path, at `line` 1 and `column`.
-fn refusal(kind: YamlErrorKind, column: usize, message: &str) -> YamlError {
+/// The refusal of a document over `limit`, which is `most`: without a path, at
+/// line 1 and `column`.
+fn over(limit: Limit, most: usize, column: usize, message: &str) -> YamlError {
     YamlError {
-        kind,
+        kind: YamlErrorKind::OverLimit,
         path: None,
         line: 1,
         column,
         message: Echo::from(message),
+        over: Some(Over {
+            limit,
+            most,
+            given: None,
+        }),
         fault: None,
     }
 }
@@ -126,8 +136,14 @@ fn a_lowered_input_size_refuses_a_longer_input() {
         refused("{\"a\": 12}", of_input_bytes(8)),
         YamlError {
             line: 0,
-            ..refusal(
-                YamlErrorKind::TooLarge,
+            over: Some(Over {
+                limit: Limit::InputBytes,
+                most: 8,
+                given: Some(9),
+            }),
+            ..over(
+                Limit::InputBytes,
+                8,
                 0,
                 "the input is 9 bytes, over the 8-byte input cap"
             )
@@ -142,8 +158,9 @@ fn a_lowered_depth_refuses_a_document_one_level_deeper() {
         refused("{\"a\":{\"b\":{\"c\":1}}}", of_depth(2)),
         YamlError {
             path: Some(Echo::from("a.b")),
-            ..refusal(
-                YamlErrorKind::TooDeep,
+            ..over(
+                Limit::Depth,
+                2,
                 11,
                 "the document nests deeper than 2 levels"
             )
@@ -163,7 +180,42 @@ fn a_lowered_depth_lowers_the_parsers_own() {
         .map(|_| ())
     };
     assert_eq!(ignore(&nested(10)), Ok(()));
-    ignore(&nested(11)).expect_err("one level past the parser's depth");
+    // Its message has the parser's number, and the limit is the read's own.
+    assert_eq!(
+        ignore(&nested(11)),
+        Err(Refusal {
+            kind: RefusalKind::OverLimit {
+                limit: Limit::Depth,
+                most: 2,
+            },
+            fault: None,
+            place: Some(Place {
+                line: 1,
+                column: 11,
+            }),
+            message: "budget breached: Depth { depth: 11 } at line 1, column 11".to_owned(),
+        })
+    );
+}
+
+/// A type that nests without the document nesting: the parser counts each
+/// newtype struct as a level, and stops the read at its own depth.
+#[derive(Debug, Deserialize)]
+struct Chain(#[expect(dead_code, reason = "read only to make the type nest")] Box<Chain>);
+
+#[test]
+fn a_type_that_nests_past_the_parsers_depth_is_over_the_depth_of_the_read() {
+    let message = "k: budget breached: Depth { depth: 129 } at line 1, column 4";
+    // At a null too, the reason is the depth.
+    for input in ["k: x", "k: ~"] {
+        assert_eq!(
+            from_str::<BTreeMap<String, Chain>>(input)
+                .map(|_| ())
+                .expect_err("too deep"),
+            over(Limit::Depth, 120, 4, message),
+            "{input}"
+        );
+    }
 }
 
 #[test]
@@ -171,8 +223,9 @@ fn a_lowered_number_of_nodes_refuses_a_document_of_more() {
     reads("[1, 2]", of_nodes(3));
     assert_eq!(
         refused("[1, 2, 3]", of_nodes(3)),
-        refusal(
-            YamlErrorKind::Syntax,
+        over(
+            Limit::Nodes,
+            3,
             8,
             "the document holds more than 3 keys, values, lists and mappings in all, aliases \
              expanded at line 1, column 8"
@@ -185,8 +238,9 @@ fn a_lowered_number_of_alias_events_refuses_one_alias_more() {
     reads("[&a 1, *a]", of_alias_events(1));
     assert_eq!(
         refused("[&a 1, *a, *a]", of_alias_events(1)),
-        refusal(
-            YamlErrorKind::Syntax,
+        over(
+            Limit::AliasEvents,
+            1,
             5,
             "alias replay limit exceeded: total_replayed_events=2 > 1 at line 1, column 5"
         )
@@ -198,11 +252,40 @@ fn a_lowered_number_of_alias_events_lowers_the_values_under_anchors() {
     reads("[&a 1, &b 2]", of_alias_events(1));
     assert_eq!(
         refused("[&a 1, &b 2, &c 3]", of_alias_events(1)),
-        refusal(
-            YamlErrorKind::Syntax,
+        over(
+            Limit::AnchoredValues,
+            2,
             17,
             "the anchors (&name) of the document hold more than 2 values in all; anchor less \
              content, or remove the anchors that no alias uses at line 1, column 17"
+        )
+    );
+}
+
+#[test]
+fn no_alias_events_at_all_allow_no_value_under_an_anchor() {
+    assert_eq!(
+        refused("[&a 1, *a]", of_alias_events(0)),
+        over(
+            Limit::AnchoredValues,
+            0,
+            5,
+            "the anchors (&name) of the document hold more than 0 values in all; anchor less \
+             content, or remove the anchors that no alias uses at line 1, column 5"
+        )
+    );
+}
+
+#[test]
+fn a_lowered_input_size_counts_a_standard_tag_by_its_expanded_name() {
+    assert_eq!(
+        refused("!!int 1", of_input_bytes(7)),
+        over(
+            Limit::TextBytes,
+            7,
+            7,
+            "the text of the document, aliases expanded, is over 7 bytes in all at line 1, \
+             column 7"
         )
     );
 }
@@ -213,8 +296,9 @@ fn a_lowered_input_size_lowers_the_text_of_a_document() {
     reads("\"\\L\\L\"", of_input_bytes(8));
     assert_eq!(
         refused("\"\\L\\L\\L\"", of_input_bytes(8)),
-        refusal(
-            YamlErrorKind::Syntax,
+        over(
+            Limit::TextBytes,
+            8,
             1,
             "the text of the document, aliases expanded, is over 8 bytes in all at line 1, \
              column 1"
@@ -228,8 +312,9 @@ fn a_lowered_input_size_lowers_the_text_under_the_anchors() {
     reads("&a [&b \"\\L\\L\\L\"]", of_input_bytes(18));
     assert_eq!(
         refused("&a [&b \"\\L\\L\\L\"]", of_input_bytes(16)),
-        refusal(
-            YamlErrorKind::Syntax,
+        over(
+            Limit::AnchoredTextBytes,
+            16,
             8,
             "the text under the anchors (&name) of the document is over 16 bytes in all at line \
              1, column 8"
@@ -252,13 +337,11 @@ fn a_typed_read_keeps_to_the_limits_its_document_was_read_under() {
     let err = lowered.typed::<Vec<u8>>().expect_err("one alias too many");
     assert_eq!(
         err,
-        YamlError {
-            path: Some(Echo::from(".")),
-            ..refusal(
-                YamlErrorKind::Shape,
-                5,
-                "alias replay limit exceeded: total_replayed_events=2 > 1 at line 1, column 5"
-            )
-        }
+        over(
+            Limit::AliasEvents,
+            1,
+            5,
+            "alias replay limit exceeded: total_replayed_events=2 > 1 at line 1, column 5"
+        )
     );
 }

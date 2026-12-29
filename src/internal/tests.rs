@@ -48,7 +48,7 @@ fn a_refusal_of_the_door_holds_no_failure() {
 
 #[test]
 fn a_door_refusal_becomes_the_named_documents_error() {
-    let err = error_from_yaml("doc", 9, from_source("nope: 1"));
+    let err = error_from_yaml("doc", from_source("nope: 1"));
     assert!(
         matches!(&err, Error::Located { what: "doc", path, .. } if path == "nope"),
         "{err:?}"

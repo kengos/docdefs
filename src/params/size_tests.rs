@@ -2,18 +2,27 @@
 
 use super::*;
 use crate::yaml::MAX_INPUT_BYTES;
-use crate::{Error, parse_params};
+use crate::{Error, Limit, parse_params};
 
 #[test]
 fn oversize_params_are_refused_before_the_parse() {
     // `parse_params` does not take the two-pass typed parse, so it is the
     // door most likely to be missed by a cap added at the choke point.
-    // Broken syntax + oversize: `TooLarge` proves the order.
+    // Broken syntax + oversize: the limit proves the order.
     let oversize = format!("{{unterminated\n{}", "#".repeat(MAX_INPUT_BYTES));
     let err = parse_params(&oversize).expect_err("must refuse");
-    assert!(
-        matches!(err, Error::TooLarge { what: "params", .. }),
-        "got: {err:?}"
+    assert_eq!(
+        err,
+        Error::OverLimit {
+            what: "params",
+            limit: Limit::InputBytes,
+            most: 16_777_216,
+            given: Some(16_777_230),
+            path: None,
+            line: 0,
+            column: 0,
+            message: "the input is 16777230 bytes, over the 16777216-byte input cap".into(),
+        }
     );
 }
 
@@ -50,7 +59,7 @@ fn params_at_the_depth_bound_are_read_and_one_past_it_refused() {
         let err = crate::yaml::on_a_deep_document_stack(move || parse_params(&doc).map(|_| ()))
             .expect_err("one level too deep");
         assert!(
-            matches!(&err, Error::Located { message, .. } if message.as_str().contains("nests deeper than")),
+            matches!(&err, Error::OverLimit { limit: Limit::Depth, message, .. } if message.as_str().contains("nests deeper than")),
             "{err:?}"
         );
     }

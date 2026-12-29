@@ -13,7 +13,8 @@ use super::Definitions;
 use super::limits::SchemaLimits;
 use super::schema::{Schema, SchemaType};
 use crate::echo::Echo;
-use crate::error::Error;
+use crate::error::{Error, Reason};
+use crate::limit::Limit;
 use crate::yaml::Value;
 use crate::yaml::trail::Trail;
 use std::collections::BTreeMap;
@@ -30,14 +31,15 @@ struct Walk<'a> {
     key_path: Option<usize>,
 }
 
-/// Checks the parsed definitions' shape; any violation is a located
-/// parse error (line 0 — the path names the offending schema node).
+/// Checks the parsed definitions' shape; any violation is an error with a path
+/// (line 0 — the path names the offending schema node).
 pub(super) fn check_shape(defs: &Definitions, limits: &SchemaLimits) -> Result<(), Error> {
     if defs.schema_type != SchemaType::Object {
         let mut trail = Trail::default();
         trail.push_key("type");
         return Err(err(
             &trail,
+            Reason::RootNotObject,
             "the definitions root must be `type: object` with `properties`",
         ));
     }
@@ -72,10 +74,8 @@ fn depth_node<'a>(
 ) -> Result<(), Error> {
     let most = limits.depth();
     if depth > most {
-        return Err(err(
-            trail,
-            &format!("schema nests deeper than {most} levels"),
-        ));
+        let message = format!("schema nests deeper than {most} levels");
+        return Err(over(trail, Limit::SchemaDepth, most, None, &message));
     }
     if let Some(items) = node.get("items") {
         trail.push_key("items");
@@ -128,42 +128,52 @@ fn check_properties<'a>(
 fn check_node<'a>(walk: &mut Walk<'a>, schema: &'a Schema) -> Result<(), Error> {
     let limits = walk.limits;
     walk.nodes += 1;
-    if walk.nodes > limits.nodes() {
-        return Err(err(
-            &walk.trail,
-            &format!(
-                "definitions declare more than {} schema nodes",
-                limits.nodes()
-            ),
-        ));
+    let most = limits.nodes();
+    if walk.nodes > most {
+        let message = format!("definitions declare more than {most} schema nodes");
+        return Err(over(&walk.trail, Limit::SchemaNodes, most, None, &message));
     }
-    if walk.key_path.is_some_and(|len| len > limits.key_path()) {
-        return Err(err(
-            &walk.trail,
-            &format!("a key path is longer than {} characters", limits.key_path()),
-        ));
+    let (length, most) = (walk.key_path, limits.key_path());
+    if length.is_some_and(|length| length > most) {
+        let message = format!("a key path is longer than {most} characters");
+        return Err(over(&walk.trail, Limit::KeyPath, most, length, &message));
     }
     check_enum_entries(&walk.trail, schema, limits)?;
-    if schema.display_formats.len() > limits.display_formats() {
-        return Err(err(
+    let (listed, most) = (schema.display_formats.len(), limits.display_formats());
+    if listed > most {
+        let message = format!("`displayFormats` lists more than {most} formats");
+        let given = Some(listed);
+        return Err(over(
             &walk.trail,
-            &format!(
-                "`displayFormats` lists more than {} formats",
-                limits.display_formats()
-            ),
+            Limit::DisplayFormats,
+            most,
+            given,
+            &message,
         ));
     }
     let is_object = schema.schema_type == SchemaType::Object;
     let is_array = schema.schema_type == SchemaType::Array;
     if !schema.properties.is_empty() && !is_object {
-        return Err(err(&walk.trail, "`properties` requires `type: object`"));
+        return Err(err(
+            &walk.trail,
+            Reason::PropertiesOnNonObject,
+            "`properties` requires `type: object`",
+        ));
     }
     if !schema.required.is_empty() && !is_object {
-        return Err(err(&walk.trail, "`required` requires `type: object`"));
+        return Err(err(
+            &walk.trail,
+            Reason::RequiredOnNonObject,
+            "`required` requires `type: object`",
+        ));
     }
     check_required_declared(&walk.trail, &schema.required, &schema.properties)?;
     if schema.items.is_some() && !is_array {
-        return Err(err(&walk.trail, "`items` requires `type: array`"));
+        return Err(err(
+            &walk.trail,
+            Reason::ItemsOnNonArray,
+            "`items` requires `type: array`",
+        ));
     }
     if let Some(items) = &schema.items {
         // Arrays nest anywhere the params do (a row can carry a list) —
@@ -188,15 +198,18 @@ fn check_enum_entries(
     let Some(values) = &schema.enum_values else {
         return Ok(());
     };
-    if values.len() > limits.enum_values() {
-        return Err(err(
-            trail,
-            &format!("`enum` lists more than {} values", limits.enum_values()),
-        ));
+    let (listed, most) = (values.len(), limits.enum_values());
+    if listed > most {
+        let message = format!("`enum` lists more than {most} values");
+        return Err(over(trail, Limit::EnumValues, most, Some(listed), &message));
     }
     for entry in values {
         if entry.label().is_some() && (entry.value().is_object() || entry.value().is_array()) {
-            return Err(err(trail, "a labeled `enum` entry needs a scalar `value`"));
+            return Err(err(
+                trail,
+                Reason::LabeledEnumNotScalar,
+                "a labeled `enum` entry needs a scalar `value`",
+            ));
         }
     }
     Ok(())
@@ -215,6 +228,7 @@ fn check_required_declared(
         if !properties.contains_key(key) {
             return Err(err(
                 trail,
+                Reason::RequiredNotDeclared,
                 "`required` names a key that is not a declared property",
             ));
         }
@@ -222,15 +236,38 @@ fn check_required_declared(
     Ok(())
 }
 
-/// A located error with no line info: the schema path is the locator.
+/// A schema that breaks a rule, with no line info: the schema path is the
+/// locator.
 ///
 /// The path comes from the document; `message` is always a literal from this
 /// module, but both take the same bounded type so the distinction never has
 /// to be re-derived by whoever adds the next check.
-fn err(trail: &Trail<'_>, message: &str) -> Error {
+fn err(trail: &Trail<'_>, reason: Reason, message: &str) -> Error {
     Error::Located {
         what: "definitions",
         path: Echo::from(trail.spell()),
+        line: 0,
+        column: 0,
+        reason,
+        message: Echo::from(message),
+    }
+}
+
+/// A schema over `limit`, which is `most`, located as [`err`] does. `given` is
+/// what it has, where the check counted all of it.
+fn over(
+    trail: &Trail<'_>,
+    limit: Limit,
+    most: usize,
+    given: Option<usize>,
+    message: &str,
+) -> Error {
+    Error::OverLimit {
+        what: "definitions",
+        limit,
+        most,
+        given,
+        path: Some(Echo::from(trail.spell())),
         line: 0,
         column: 0,
         message: Echo::from(message),

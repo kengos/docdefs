@@ -9,6 +9,7 @@ mod mapping;
 mod size;
 
 use super::*;
+use crate::Reason;
 
 const SAMPLE: &str = r#"
 version: 0.2.0
@@ -270,7 +271,17 @@ fn a_quoted_number_is_no_number_and_a_signed_nan_no_bound() {
     let Error::Located { path, .. } = &quoted else { panic!("{quoted:?}") };
     assert_eq!(*path, "properties.a.maxLength");
     let nan = with("minimum: +.nan");
-    assert!(matches!(nan, Error::NonFinite("definitions")), "{nan:?}");
+    assert_eq!(
+        nan,
+        Error::Located {
+            what: "definitions",
+            path: "properties.a.minimum".into(),
+            line: 5,
+            column: 14,
+            reason: Reason::NonFinite,
+            message: "the number `+.nan` is not finite; NaN and infinity are not allowed".into(),
+        }
+    );
 }
 
 #[test]

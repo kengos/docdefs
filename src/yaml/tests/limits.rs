@@ -1,15 +1,24 @@
 //! What a document may hold in all: the content under its anchors, its text,
 //! and its nodes. Each limit is read exactly at its value and refused one past
-//! it, in words that name it.
+//! it, by its name and in words that say it.
 
 use super::refused;
-use crate::yaml::{MAX_INPUT_BYTES, YamlError, YamlErrorKind, parse};
-use crate::{Error, parse_definitions, parse_params};
+use crate::yaml::{MAX_INPUT_BYTES, Over, YamlError, YamlErrorKind, parse};
+use crate::{Error, Limit, parse_definitions, parse_params};
 
-/// Asserts that `input` is refused with `reason` and the place it stopped at.
-fn refused_for(input: &str, reason: &str) -> YamlError {
-    let err = refused(input, YamlErrorKind::Syntax);
+/// Asserts that `input` is refused over `limit`, which is `most`, with `reason`
+/// and the place it stopped at.
+fn refused_for(input: &str, limit: Limit, most: usize, reason: &str) -> YamlError {
+    let err = refused(input, YamlErrorKind::OverLimit);
     assert_eq!(err.path, None);
+    assert_eq!(
+        err.over,
+        Some(Over {
+            limit,
+            most,
+            given: None,
+        })
+    );
     assert!(err.line > 0 && err.column > 0, "{err:?}");
     assert_eq!(
         err.message.as_str(),
@@ -35,22 +44,38 @@ const ANCHORED_EVENTS: &str = "the anchors (&name) of the document hold more tha
 #[test]
 fn the_content_under_every_anchor_is_bounded_by_one_total() {
     parse(&anchored_lists(200_000)).expect("the limit itself is read");
-    let err = refused_for(&anchored_lists(200_001), ANCHORED_EVENTS);
+    let err = refused_for(
+        &anchored_lists(200_001),
+        Limit::AnchoredValues,
+        200_000,
+        ANCHORED_EVENTS,
+    );
     assert_eq!(err.line, 2, "the total is passed in the second list");
 }
 
 #[test]
-fn a_document_past_a_limit_is_a_parse_error_of_both_doors() {
+fn a_document_past_a_limit_is_over_it_at_both_doors() {
     let input = anchored_lists(200_001);
-    for err in [
-        parse_params(&input).map(|_| ()).expect_err("params"),
+    let refused = |what, err| {
+        let expected = Error::OverLimit {
+            what,
+            limit: Limit::AnchoredValues,
+            most: 200_000,
+            given: None,
+            path: None,
+            line: 2,
+            column: 300_003,
+            message: format!("{ANCHORED_EVENTS} at line 2, column 300003").into(),
+        };
+        assert_eq!(err, expected);
+    };
+    refused("params", parse_params(&input).expect_err("params"));
+    refused(
+        "definitions",
         parse_definitions(&input)
             .map(|_| ())
             .expect_err("definitions"),
-    ] {
-        let Error::Parse(message) = &err else { panic!("{err:?}") };
-        assert!(message.starts_with(ANCHORED_EVENTS), "{err:?}");
-    }
+    );
 }
 
 #[test]
@@ -61,6 +86,8 @@ fn the_text_of_a_document_is_bounded_with_its_aliases_expanded() {
     parse(&format!("[&a {half}, *a]")).expect("the limit itself is read");
     refused_for(
         &format!("[y, &a {half}, *a]"),
+        Limit::TextBytes,
+        16_777_216,
         "the text of the document, aliases expanded, is over 16777216 bytes in all",
     );
 }
@@ -72,6 +99,8 @@ fn a_standard_tag_counts_for_its_expanded_name() {
     parse(&text(MAX_INPUT_BYTES - tag)).expect("the limit itself is read");
     refused_for(
         &text(MAX_INPUT_BYTES - tag + 1),
+        Limit::TextBytes,
+        16_777_216,
         "the text of the document, aliases expanded, is over 16777216 bytes in all",
     );
 }
@@ -84,6 +113,8 @@ fn the_text_under_the_anchors_is_bounded_once_for_each_anchor() {
     parse(&format!("&a [&b {half}]")).expect("the limit itself is read");
     refused_for(
         &format!("&a [&b {half}, \"\\t\"]"),
+        Limit::AnchoredTextBytes,
+        16_777_216,
         "the text under the anchors (&name) of the document is over 16777216 bytes in all",
     );
 }
@@ -106,6 +137,8 @@ fn a_document_of_as_many_nodes_as_the_limit_is_read() {
 fn a_document_of_one_node_past_the_limit_is_refused() {
     refused_for(
         &holding(4_000_001),
+        Limit::Nodes,
+        4_000_000,
         "the document holds more than 4000000 keys, values, lists and mappings in all, aliases \
          expanded",
     );

@@ -19,7 +19,8 @@
 //! - what the document holds in all is bounded by the [`Limits`] of the read:
 //!   the content under its anchors ([`Limits::anchored_values`],
 //!   [`Limits::anchored_text_bytes`]), its text ([`Limits::text_bytes`]) and
-//!   its nodes ([`Limits::nodes`]). `refusal.rs` words the refusal;
+//!   its nodes ([`Limits::nodes`]). `refusal/breach.rs` names and words the
+//!   limit;
 //! - the parser's other budgets sit at or above what a document inside
 //!   [`MAX_INPUT_BYTES`] can hold, so they never refuse a document the door's
 //!   checks would read. One exception: in a typed read the parser counts a

@@ -2,6 +2,7 @@
 //! These cases need a `MAX_INPUT_BYTES`-sized fixture.
 
 use super::*;
+use crate::Limit;
 
 #[test]
 fn a_definitions_document_at_the_cap_is_still_parsed() {
@@ -25,14 +26,17 @@ fn an_oversize_definitions_document_is_refused_before_the_parse() {
         "#".repeat(crate::yaml::MAX_INPUT_BYTES)
     );
     let err = parse_definitions(&oversize).expect_err("must refuse");
-    assert!(
-        matches!(
-            err,
-            Error::TooLarge {
-                what: "definitions",
-                ..
-            }
-        ),
-        "got: {err:?}"
+    assert_eq!(
+        err,
+        Error::OverLimit {
+            what: "definitions",
+            limit: Limit::InputBytes,
+            most: 16_777_216,
+            given: Some(16_777_238),
+            path: None,
+            line: 0,
+            column: 0,
+            message: "the input is 16777238 bytes, over the 16777216-byte input cap".into(),
+        }
     );
 }

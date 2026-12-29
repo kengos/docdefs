@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 
 /// Reads `input` through the YAML door, as the `what` door's error.
 pub fn document<'a>(input: &'a str, what: &'static str) -> Result<Document<'a>, Error> {
-    yaml::parse(input).map_err(|err| Error::from_yaml(what, input.len(), err))
+    yaml::parse(input).map_err(|err| Error::from_yaml(what, err))
 }
 
 /// Reads `doc` into `T`, returning a located [`Error`] on any structural
@@ -24,8 +24,7 @@ pub(crate) fn typed<T: DeserializeOwned>(
     doc: &Document<'_>,
     what: &'static str,
 ) -> Result<T, Error> {
-    // A typed read is never refused for size, so no byte count is read.
-    doc.typed().map_err(|err| Error::from_yaml(what, 0, err))
+    doc.typed().map_err(|err| Error::from_yaml(what, err))
 }
 
 #[cfg(test)]

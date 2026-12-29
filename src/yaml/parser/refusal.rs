@@ -3,14 +3,15 @@
 //! nothing above it.
 //!
 //! The two reads tell different refusals apart. The tree read tells a local tag
-//! from everything else, and words the limits of the read ([`Limits`]). The
+//! from everything else, and words the limits of the read (`breach.rs`). The
 //! typed read runs on a document the tree read has passed, so it keeps what the
 //! target type refused, as a [`Fault`] when `serde` reported it.
 
 use super::Read;
+use crate::limit::Limit;
 use crate::yaml::fault::{Fault, NO_LIST, NO_MAPPING, NON_FINITE};
 use crate::yaml::limits::Limits;
-use serde_saphyr::budget::BudgetBreach;
+use breach::Breach;
 
 /// Why the parser stopped a read.
 #[derive(Debug, PartialEq, Eq)]
@@ -29,9 +30,10 @@ pub(in crate::yaml) struct Refusal {
 pub(in crate::yaml) enum RefusalKind {
     /// A tree read: a local tag (`!name`).
     LocalTag,
-    /// A tree read: anything else, such as text that is not well-formed or a
-    /// document over a limit.
+    /// A tree read: anything else, such as text that is not well-formed.
     Unreadable,
+    /// The document is over `limit`, which was `most` in this read.
+    OverLimit { limit: Limit, most: usize },
     /// A typed read: a NaN or an infinity.
     NonFinite,
     /// A typed read: a node that is not a list where the type reads one.
@@ -58,7 +60,7 @@ impl Refusal {
     pub(super) fn new(err: &serde_saphyr::Error, which: Read, limits: &Limits) -> Self {
         match which {
             Read::Tree => Self::of_tree(err, limits),
-            Read::Typed => Self::of_typed(err),
+            Read::Typed => Self::of_typed(err, limits),
         }
     }
 
@@ -69,13 +71,15 @@ impl Refusal {
                 RefusalKind::LocalTag,
                 "local YAML tags (`!name`) are not supported".to_owned(),
             ),
-            _ => {
-                let message = match limit_reason(err, limits) {
-                    Some(reason) => with_place(&reason, place),
-                    None => err.to_string(),
-                };
-                (RefusalKind::Unreadable, message)
-            }
+            _ => match Breach::of(err, limits) {
+                Some(breach) => (
+                    breach.kind(),
+                    breach
+                        .words
+                        .map_or_else(|| err.to_string(), |words| with_place(&words, place)),
+                ),
+                None => (RefusalKind::Unreadable, err.to_string()),
+            },
         };
         Refusal {
             kind,
@@ -85,7 +89,9 @@ impl Refusal {
         }
     }
 
-    fn of_typed(err: &serde_saphyr::Error) -> Self {
+    /// A limit is named here as the parser names it: the tree read, which comes
+    /// first, refuses every document over one but a type that nests too deep.
+    fn of_typed(err: &serde_saphyr::Error, limits: &Limits) -> Self {
         use serde_saphyr::Error as E;
         let (kind, message) = match err.original_error() {
             E::NonFiniteFloat { value, .. } => (
@@ -98,7 +104,10 @@ impl Refusal {
             E::Unexpected { expected, .. } if *expected == "mapping start" => {
                 (RefusalKind::NotAMapping, err.to_string())
             }
-            _ => (RefusalKind::Mismatch, err.to_string()),
+            _ => (
+                Breach::of(err, limits).map_or(RefusalKind::Mismatch, |breach| breach.kind()),
+                err.to_string(),
+            ),
         };
         Refusal {
             kind,
@@ -118,10 +127,29 @@ impl Refusal {
             RefusalKind::NotAMapping => NO_MAPPING,
             RefusalKind::LocalTag
             | RefusalKind::Unreadable
+            | RefusalKind::OverLimit { .. }
             | RefusalKind::NonFinite
             | RefusalKind::Mismatch => return self,
         };
         self.message = with_place(reason, self.place);
+        self
+    }
+
+    /// The refusal of a typed read at the field `path`: the message starts with
+    /// the path, unless it is the root's (`.`). That of a number that is not
+    /// finite stays as it is.
+    pub(in crate::yaml) fn at_field(mut self, path: &str) -> Self {
+        match self.kind {
+            RefusalKind::NotAList
+            | RefusalKind::NotAMapping
+            | RefusalKind::OverLimit { .. }
+            | RefusalKind::Mismatch => {
+                if path != "." {
+                    self.message = format!("{path}: {}", self.message);
+                }
+            }
+            RefusalKind::LocalTag | RefusalKind::Unreadable | RefusalKind::NonFinite => (),
+        }
         self
     }
 }
@@ -144,37 +172,6 @@ fn place_of(err: &serde_saphyr::Error) -> Option<Place> {
         line: usize::try_from(at.line()).unwrap_or(usize::MAX),
         column: usize::try_from(at.column()).unwrap_or(usize::MAX),
     })
-}
-
-/// Why the parser refused a document over one of the `limits` it is set to;
-/// `None` for any other error.
-#[expect(
-    clippy::disallowed_types,
-    reason = "the door itself: the parser's error is read for the limit it names"
-)]
-fn limit_reason(err: &serde_saphyr::Error, limits: &Limits) -> Option<String> {
-    match err.budget_breach() {
-        Some(BudgetBreach::RecordedAnchorEvents { .. }) => Some(format!(
-            "the anchors (&name) of the document hold more than {} values in all; \
-             anchor less content, or remove the anchors that no alias uses",
-            limits.anchored_values()
-        )),
-        Some(BudgetBreach::ScalarBytes { .. }) => Some(format!(
-            "the text of the document, aliases expanded, is over {} bytes in all",
-            limits.text_bytes()
-        )),
-        Some(BudgetBreach::RecordedAnchorBytes { .. }) => Some(format!(
-            "the text under the anchors (&name) of the document is over {} \
-             bytes in all",
-            limits.anchored_text_bytes()
-        )),
-        Some(BudgetBreach::Nodes { .. }) => Some(format!(
-            "the document holds more than {} keys, values, lists and mappings in all, \
-             aliases expanded",
-            limits.nodes()
-        )),
-        _ => None,
-    }
 }
 
 /// The kind of a failure the parser reported for a typed read, when it is
@@ -224,5 +221,6 @@ fn fault_of(err: &serde_saphyr::Error) -> Option<Fault> {
     })
 }
 
+mod breach;
 #[cfg(test)]
 mod tests;

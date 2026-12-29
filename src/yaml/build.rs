@@ -5,16 +5,17 @@
 //! the checks run once, during the one read, and the parser appears only in
 //! [`tree`]. A refusal is raised as the parser's own error (that is how a
 //! visitor stops a read, and it is where the line/column comes from), and
-//! its kind, message and path are kept beside it in [`State`]: the path is
+//! its error and path are kept beside it in [`State`]: the path is
 //! gathered as the error unwinds through each enclosing collection, so it
 //! costs nothing unless something is refused.
 
-use super::error::{YamlError, YamlErrorKind};
+use super::error::{Over, YamlError, YamlErrorKind};
 use super::fault::NON_FINITE;
 use super::limits::Limits;
 use super::parser;
 use super::trail::Trail;
 use super::value::Value;
+use crate::limit::Limit;
 use key::Key;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::cell::RefCell;
@@ -25,7 +26,7 @@ use std::fmt;
 /// path to where the read stopped, innermost first, whoever stopped it.
 #[derive(Default)]
 struct Stop {
-    refusal: Option<(YamlErrorKind, String)>,
+    refusal: Option<YamlError>,
     segments: Vec<Segment>,
 }
 
@@ -38,13 +39,15 @@ type State = RefCell<Stop>;
 
 /// Reads `input` into a checked tree, under `limits`.
 pub(super) fn tree(input: &str, limits: &Limits) -> Result<Value, YamlError> {
-    if input.len() > limits.input_bytes() {
-        let message = format!(
-            "the input is {} bytes, over the {}-byte input cap",
-            input.len(),
-            limits.input_bytes()
-        );
-        return Err(YamlError::new(YamlErrorKind::TooLarge, message));
+    let (bytes, most) = (input.len(), limits.input_bytes());
+    if bytes > most {
+        let over = Over {
+            limit: Limit::InputBytes,
+            most,
+            given: Some(bytes),
+        };
+        let message = format!("the input is {bytes} bytes, over the {most}-byte input cap");
+        return Err(YamlError::over_limit(over, message));
     }
     let state = State::default();
     let node = Node {
@@ -56,11 +59,11 @@ pub(super) fn tree(input: &str, limits: &Limits) -> Result<Value, YamlError> {
     read.map_err(|parser_refusal| {
         let stop = state.into_inner();
         match stop.refusal {
-            Some((kind, message)) => YamlError::new(kind, message)
+            Some(refusal) => refusal
                 .at_path(spell(&stop.segments))
                 .located(parser_refusal.place),
             // The parser's own refusal of a local tag sits at a node too.
-            None => YamlError::from_refusal(parser_refusal, || Some(spell(&stop.segments))),
+            None => YamlError::from_refusal(parser_refusal, &|| Some(spell(&stop.segments))),
         }
     })
 }
@@ -84,9 +87,9 @@ fn spell(innermost_first: &[Segment]) -> String {
 }
 
 /// Records a refusal and returns the error that stops the read.
-fn refuse<E: de::Error>(state: &State, kind: YamlErrorKind, message: String) -> E {
-    let error = E::custom(&message);
-    state.borrow_mut().refusal = Some((kind, message));
+fn refuse<E: de::Error>(state: &State, refusal: YamlError) -> E {
+    let error = E::custom(&refusal.message);
+    state.borrow_mut().refusal = Some(refusal);
     error
 }
 
@@ -110,7 +113,12 @@ impl<'s> Node<'s> {
         let most = self.limits.depth();
         if self.depth >= most {
             let message = format!("the document nests deeper than {most} levels");
-            return Err(refuse(self.state, YamlErrorKind::TooDeep, message));
+            let over = Over {
+                limit: Limit::Depth,
+                most,
+                given: None,
+            };
+            return Err(refuse(self.state, YamlError::over_limit(over, message)));
         }
         Ok(Node {
             depth: self.depth + 1,
@@ -167,7 +175,8 @@ impl<'de> Visitor<'de> for Node<'_> {
             return Ok(Value::Float(f));
         }
         let message = format!("the number `{f}` is not finite; {NON_FINITE}");
-        Err(refuse(self.state, YamlErrorKind::NonFinite, message))
+        let refusal = YamlError::new(YamlErrorKind::NonFinite, message);
+        Err(refuse(self.state, refusal))
     }
 
     fn visit_str<E: de::Error>(self, s: &str) -> Result<Value, E> {

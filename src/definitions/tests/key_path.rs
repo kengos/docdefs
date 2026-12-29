@@ -3,6 +3,7 @@
 
 use super::super::*;
 use super::parse_definitions;
+use crate::{Echo, Limit};
 
 /// A string property under `name`, in the explicit `? key` form, which YAML
 /// reads at any length.
@@ -36,24 +37,36 @@ fn read(yaml: &str) {
 
 /// The whole refusal of a path over the limit; `path` is the schema path as far as an echo holds it.
 fn refused(yaml: &str, path: String) {
-    refused_for(yaml, path, "a key path is longer than 1000 characters");
+    // Every case is one character over.
+    let over = (Limit::KeyPath, 1000, Some(1001));
+    refused_for(
+        yaml,
+        path,
+        over,
+        "a key path is longer than 1000 characters",
+    );
 }
 
-fn refused_for(yaml: &str, path: String, why: &str) {
-    let err = parse_definitions(yaml).expect_err("the definitions are refused");
-    let Error::Located {
-        what,
-        path: at,
-        line,
-        column,
-        message,
-    } = &err
-    else {
-        panic!("{err:?}")
-    };
+fn refused_for(
+    yaml: &str,
+    path: String,
+    (limit, most, given): (Limit, usize, Option<usize>),
+    why: &str,
+) {
+    let err = parse_definitions(yaml).map(|_| ());
     assert_eq!(
-        (*what, at.as_str(), *line, *column, message.as_str()),
-        ("definitions", path.as_str(), 0, 0, why)
+        err,
+        Err(Error::OverLimit {
+            what: "definitions",
+            limit,
+            most,
+            given,
+            // Not `Echo::from`, which would cut the `…` of a path that is cut.
+            path: Some(Echo::clipped_to(&path, 201)),
+            line: 0,
+            column: 0,
+            message: why.into(),
+        })
     );
 }
 
@@ -174,6 +187,7 @@ fn the_number_of_nodes_is_refused_before_the_length() {
     refused_for(
         &yaml,
         format!("properties.{}…", "z".repeat(189)),
+        (Limit::SchemaNodes, 4096, None),
         "definitions declare more than 4096 schema nodes",
     );
 }

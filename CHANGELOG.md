@@ -1,5 +1,61 @@
 # Changelog
 
+## Unreleased (0.2.0)
+
+Breaking: an error now says by type whether a document is not well-formed, over
+a limit, or breaks a rule at one place.
+
+`Error` has three variants, and `Limit` and `Reason` name what is wrong. A
+`match` over `Error` changes like this:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `Error::Parse(message)`, not well-formed | `Error::Syntax { what, line, column, message }` |
+| `Error::Parse(message)`, too many values, aliases or bytes of text | `Error::OverLimit { what, limit, most, line, column, message, .. }` |
+| `Error::TooLarge { what, bytes, limit }` | `Error::OverLimit { what, limit: Limit::InputBytes, most, given: Some(bytes), .. }`; the former `limit` is `most` |
+| `Error::Located { .. }`, nested too deep or over a limit of definitions (levels, schema nodes, `enum`, `displayFormats`, key path) | `Error::OverLimit { what, limit, most, given, path: Some(path), line, column, message }` |
+| `Error::Located { what, path, line, column, message }`, anything else | `Error::Located { what, path, line, column, reason, message }` |
+| `Error::NonFinite(what)` | `Error::Located { what, path, line, column, reason: Reason::NonFinite, message }` |
+| `Error::Json(message)` | removed: no read of a document made it |
+| `Error::from(serde_json_error)` | removed: wrap a `serde_json::Error` in an error of your own |
+
+`limit` and `reason` have a fixed name for a log or another language:
+`Limit::KeyPath.as_str()` is `"key_path"` and `Reason::DuplicateKey.as_str()` is
+`"duplicate_key"`. `Limit::setting` is the limit whose number decides another
+one. Both types may gain names in a minor version.
+
+The `Error` of a typed read stopped by a limit the parser counts itself has
+`path: None`, and the message still starts with the path of the field it was
+reading. No read of definitions or params is stopped by one there.
+
+`docdefs::internal::error_from_yaml(what, err)` no longer takes the size of the
+input; the refusal has it.
+
+In `docdefs::yaml`:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `YamlErrorKind::TooLarge` | `YamlErrorKind::OverLimit`, with `over` of `Limit::InputBytes` |
+| `YamlErrorKind::TooDeep` | `YamlErrorKind::OverLimit`, with `over` of `Limit::Depth` |
+| `YamlErrorKind::Syntax`, too many values, aliases or bytes of text | `YamlErrorKind::OverLimit`, with `over` of that limit |
+| `YamlErrorKind::Shape`, a type of nested newtype structs deeper than the limit | `YamlErrorKind::OverLimit`, with `over` of `Limit::Depth`; `path` is `None`, and the message still starts with it |
+
+`YamlError::over` is new: `Some(Over { limit, most, given, .. })` when `kind` is
+`OverLimit`. `YamlError::located_message` returns what it did.
+
+The one-line text (`Display`) of some errors changes:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `params is 16777217 bytes, over the 16777216-byte input cap` | `params is over a limit: the input is 16777217 bytes, over the 16777216-byte input cap` |
+| ``failed to parse definitions at `properties.c`: definitions declare more than 4096 schema nodes`` | ``definitions is over a limit at `properties.c`: definitions declare more than 4096 schema nodes`` |
+| ``failed to parse params at `a.b`: the document nests deeper than 120 levels`` | ``params is over a limit at `a.b`: the document nests deeper than 120 levels`` |
+| `failed to parse YAML/JSON: the document holds more than 4000000 keys, …` | `params is over a limit: the document holds more than 4000000 keys, …` |
+| `params contains non-finite numbers (NaN/Infinity), which are not allowed` | ``failed to parse params at `a`: the number `NaN` is not finite; NaN and infinity are not allowed`` |
+
+`yaml::TreeError` displays at most 200 characters, without control and
+bidirectional characters, as every other error does.
+
 ## 0.1.2
 
 - `check_params_within` checks params and reports at most the number of findings
