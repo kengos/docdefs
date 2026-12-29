@@ -1,17 +1,19 @@
-//! The check of params against a definitions schema: required keys, value
-//! types, lengths, ranges, enum membership and unknown keys.
+//! The check of params against a definitions schema: the walk of the params
+//! next to the schema, with the required and the unknown keys. What one value
+//! must meet is in `constraints`.
 
+use super::key::finding_key;
 use super::tally::{Checked, Tally};
-use super::{Bound, Counted, Finding, Report};
-use crate::definitions::{Definitions, Schema, SchemaType};
+use super::{Finding, Report};
+use crate::definitions::{Definitions, SchemaType};
 use crate::params::is_blank;
 use crate::yaml::trail::Trail;
+use constraints::check_constraints;
 use expected::{Expected, Fields, Required};
 use serde_json::{Map, Value};
 
+mod constraints;
 mod expected;
-#[cfg(test)]
-mod tests;
 
 /// Checks params against the definitions, and reports the first `keep`
 /// problems. The rest are counted in [`Checked::unreported`].
@@ -80,7 +82,7 @@ fn check_object<'a>(
         match fields.properties.get(key.as_str()) {
             Some(expected) => check_value(trail, expected, value, tally),
             None => tally.add(|| Finding::UnknownKey {
-                key: trail.spell_every_key(),
+                key: finding_key(trail),
             }),
         }
         trail.pop();
@@ -105,7 +107,7 @@ fn check_required<'a>(
     for key in required.in_order.iter().filter(absent).take(reported) {
         trail.push_key(key);
         tally.add(|| Finding::MissingRequired {
-            key: trail.spell_every_key(),
+            key: finding_key(trail),
         });
         trail.pop();
     }
@@ -131,151 +133,31 @@ fn check_value<'a>(
     if is_blank(Some(value)) {
         return;
     }
-    let schema = expected.schema;
-    match schema.schema_type {
-        SchemaType::Object => match value.as_object() {
-            Some(object) => check_object(trail, &expected.fields, object, tally),
-            None => mismatch(trail, SchemaType::Object, value, tally),
-        },
-        SchemaType::Array => match value.as_array() {
-            Some(items) => check_array(trail, expected, items, tally),
-            None => mismatch(trail, SchemaType::Array, value, tally),
-        },
-        SchemaType::String => match value.as_str() {
-            Some(s) => {
-                check_length(
-                    trail,
-                    Counted::Characters,
-                    s.chars().count() as u64,
-                    schema,
-                    tally,
-                );
-                check_enum(trail, schema, value, tally);
-            }
-            None => mismatch(trail, SchemaType::String, value, tally),
-        },
-        SchemaType::Integer => {
-            if value.as_i64().is_some() || value.as_u64().is_some() {
-                check_range(trail, value.as_f64(), schema, tally);
-                check_enum(trail, schema, value, tally);
-            } else {
-                mismatch(trail, SchemaType::Integer, value, tally);
+    check_constraints(trail, expected.schema, value, tally);
+    match expected.schema.schema_type {
+        SchemaType::Object => {
+            if let Some(object) = value.as_object() {
+                check_object(trail, &expected.fields, object, tally);
             }
         }
-        SchemaType::Number => match value.as_f64() {
-            Some(_) => {
-                check_range(trail, value.as_f64(), schema, tally);
-                check_enum(trail, schema, value, tally);
-            }
-            None => mismatch(trail, SchemaType::Number, value, tally),
-        },
-        SchemaType::Boolean => {
-            if value.is_boolean() {
-                check_enum(trail, schema, value, tally);
-            } else {
-                mismatch(trail, SchemaType::Boolean, value, tally);
+        SchemaType::Array => {
+            if let (Some(element), Some(items)) = (&expected.items, value.as_array()) {
+                check_items(trail, element, items, tally);
             }
         }
+        SchemaType::String | SchemaType::Integer | SchemaType::Number | SchemaType::Boolean => {}
     }
 }
 
-fn check_array<'a>(
+fn check_items<'a>(
     trail: &mut Trail<'a>,
-    expected: &Expected<'a>,
+    element: &Expected<'a>,
     items: &'a [Value],
     tally: &mut Tally<'_>,
 ) {
-    check_length(
-        trail,
-        Counted::Items,
-        items.len() as u64,
-        expected.schema,
-        tally,
-    );
-    if let Some(element) = &expected.items {
-        for (i, value) in items.iter().enumerate() {
-            trail.push_index(i);
-            check_value(trail, element, value, tally);
-            trail.pop();
-        }
+    for (i, value) in items.iter().enumerate() {
+        trail.push_index(i);
+        check_value(trail, element, value, tally);
+        trail.pop();
     }
-}
-
-/// Shared length check: strings count chars, arrays count elements.
-fn check_length(
-    trail: &Trail<'_>,
-    counted: Counted,
-    count: u64,
-    schema: &Schema,
-    tally: &mut Tally<'_>,
-) {
-    let (min, max) = match counted {
-        Counted::Characters => (schema.min_length, schema.max_length),
-        Counted::Items => (schema.min_items, schema.max_items),
-    };
-    let violation = match (min, max) {
-        (Some(min), _) if count < min => Some((Bound::Minimum, min)),
-        (_, Some(max)) if count > max => Some((Bound::Maximum, max)),
-        _ => None,
-    };
-    if let Some((bound, limit)) = violation {
-        tally.add(|| Finding::LengthOutOfRange {
-            key: trail.spell_every_key(),
-            counted,
-            count,
-            bound,
-            limit,
-        });
-    }
-}
-
-fn check_range(trail: &Trail<'_>, value: Option<f64>, schema: &Schema, tally: &mut Tally<'_>) {
-    let Some(value) = value else { return };
-    let violation = match (schema.minimum, schema.maximum) {
-        (Some(min), _) if value < min => Some((Bound::Minimum, min)),
-        (_, Some(max)) if value > max => Some((Bound::Maximum, max)),
-        _ => None,
-    };
-    if let Some((bound, limit)) = violation {
-        tally.add(|| Finding::OutOfRange {
-            key: trail.spell_every_key(),
-            value,
-            bound,
-            limit,
-        });
-    }
-}
-
-/// Declared-enum membership over scalar values, matched against each
-/// entry's VALUE (an entry's display label is presentation and never
-/// participates). The expected list is never echoed — only the key names
-/// the field.
-fn check_enum(trail: &Trail<'_>, schema: &Schema, value: &Value, tally: &mut Tally<'_>) {
-    if let Some(values) = &schema.enum_values
-        && !values.iter().any(|entry| entry.value() == value)
-    {
-        tally.add(|| Finding::EnumMismatch {
-            key: trail.spell_every_key(),
-        });
-    }
-}
-
-/// The JSON type word for a mismatch message; values are never echoed.
-fn json_type(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    }
-}
-
-fn mismatch(trail: &Trail<'_>, expected: SchemaType, value: &Value, tally: &mut Tally<'_>) {
-    tally.add(|| Finding::TypeMismatch {
-        key: trail.spell_every_key(),
-        expected,
-        actual: json_type(value),
-    });
 }

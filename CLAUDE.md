@@ -8,10 +8,11 @@ One crate that reads and checks `definitions.yml` and `params.json`. Every
 | Where | What |
 | --- | --- |
 | `src/yaml.rs`, `src/yaml/` | the YAML/JSON reader and writer; the only code that calls serde-saphyr (clippy.toml enforces it) |
-| `src/error.rs` | `Error`, and the two steps every read takes |
+| `src/error.rs` | `Error`, and how a refusal of the reader becomes one |
+| `src/read.rs` | the two steps every read takes: `document`, `typed` |
 | `src/definitions.rs`, `src/definitions/` | the wire types, `parse_definitions`, the depth, node, key-path, `enum` and `displayFormats` caps |
 | `src/params.rs` | `parse_params`, `resolve_path`, `is_blank` |
-| `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params_within`, `Finding` |
+| `src/checks.rs`, `src/checks/` | `check_definitions`, `check_params_within`, `Finding`; `key.rs` is how a finding's key is written, `params.rs` walks the params and `params/constraints.rs` checks one value |
 | `src/echo.rs` | `Echo`: bounded, sanitized quotation of input |
 | `src/internal.rs` | what `shojiku-core` uses, with no stability promise |
 | `src/schema.rs` | the hand-written `JsonSchema` of `EnumEntry` (`schema` feature) |

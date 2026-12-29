@@ -4,12 +4,8 @@
 //!
 //! Pushing a borrowed segment costs the same for a key of any length, and the
 //! string is built once, on the error path, in the spelling the walks always
-//! reported (`a.b[3].c`). A [`Finding`](crate::Finding) has a spelling of its
-//! own ([`Trail::spell_every_key`]).
-
-/// The most characters of a key a [`Finding`](crate::Finding) spells. A longer
-/// key is cut there and followed by `…`, which is not counted.
-pub const MAX_FINDING_KEY: usize = 1000;
+//! reported (`a.b[3].c`). A caller with rules of its own for the `.` and the
+//! length gives them to [`Trail::spell_with`].
 
 /// One step from a node to its child: a mapping key, or a sequence index.
 #[derive(Clone, Copy)]
@@ -56,16 +52,15 @@ impl<'a> Trail<'a> {
         })
     }
 
-    /// The whole path, with a `.` before every key but the first segment's:
-    /// `.a` is the key `a` inside an empty key. This is how a
-    /// [`Finding`](crate::Finding) spells its key, cut to [`MAX_FINDING_KEY`].
-    pub(crate) fn spell_every_key(&self) -> String {
-        spell(&self.segments, MAX_FINDING_KEY, |position, _| position > 0)
+    /// The whole path, up to `limit` characters; a longer one is cut there and
+    /// followed by `…`, which is not counted. `dotted` says whether a key takes
+    /// a `.` before it, from its position and what is spelled so far.
+    pub(crate) fn spell_with(&self, limit: usize, dotted: impl Fn(usize, &str) -> bool) -> String {
+        spell(&self.segments, limit, dotted)
     }
 }
 
-/// Spells `segments`, up to `limit` characters. `dotted` says whether a key
-/// takes a `.` before it, from its position and what is spelled so far.
+/// Spells `segments` as [`Trail::spell_with`] says.
 fn spell(segments: &[Segment<'_>], limit: usize, dotted: impl Fn(usize, &str) -> bool) -> String {
     let mut spelling = Spelling {
         text: String::new(),

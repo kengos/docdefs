@@ -12,7 +12,7 @@ use crate::error::Error;
 use crate::yaml::YamlError;
 use crate::yaml::fault::Fault;
 
-pub use crate::error::document;
+pub use crate::read::document;
 pub use crate::yaml::read::{Traced, trace};
 pub use crate::yaml::trail::Trail;
 

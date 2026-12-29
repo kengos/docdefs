@@ -1,6 +1,7 @@
 //! The check of a definitions schema on its own: declarations that have no
 //! effect.
 
+use super::key::finding_key;
 use super::{Finding, Report};
 use crate::definitions::{Definitions, FieldType, Schema};
 use crate::yaml::trail::Trail;
@@ -23,7 +24,7 @@ fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Repor
     let (field_type, ignored) = schema.mapped();
     if ignored {
         report(Finding::FormatIgnored {
-            key: trail.spell_every_key(),
+            key: finding_key(trail),
             format: schema.format.clone().unwrap_or_default(),
             schema_type: schema.schema_type,
         });
@@ -40,7 +41,7 @@ fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Repor
         .any(|entry| entry.label().is_some());
     if labeled && field_type != FieldType::String {
         report(Finding::EnumLabelsIgnored {
-            key: trail.spell_every_key(),
+            key: finding_key(trail),
             field_type,
         });
     }
