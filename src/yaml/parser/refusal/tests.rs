@@ -157,3 +157,15 @@ fn a_refusal_with_no_place_is_worded_without_one() {
         }
     );
 }
+
+#[test]
+fn a_typed_refusal_names_the_field_it_is_at_but_not_the_root() {
+    let missing = || typed_refusal::<BTreeMap<String, Vec<u8>>>("a: ~");
+    assert_eq!(
+        missing().at_field("a").message,
+        "a: expected sequence start at line 1, column 4"
+    );
+    assert_eq!(missing().at_field("."), missing());
+    let nan = || typed_refusal::<Vec<f64>>("[.nan]");
+    assert_eq!(nan().at_field("[0]"), nan());
+}

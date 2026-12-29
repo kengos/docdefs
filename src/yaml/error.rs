@@ -109,22 +109,15 @@ impl YamlError {
     /// stopped (`None` when it failed after the value was complete, e.g. on
     /// trailing content). A document the parser cannot read is located by
     /// line/column alone, so its path is never spelled.
-    ///
-    /// The message of a structural failure starts with the path below the
-    /// root, the way `YamlError`'s one-line display shows a path.
     pub(super) fn from_refusal(refusal: Refusal, path: impl FnOnce() -> Option<String>) -> Self {
         let kind = kind_of(refusal.kind);
-        let path = (kind != YamlErrorKind::Syntax).then(path).flatten();
-        let message = match path.as_deref() {
-            Some(at) if kind == YamlErrorKind::Shape && at != "." => {
-                format!("{at}: {}", refusal.message)
-            }
-            _ => refusal.message,
-        };
-        let mut error = YamlError::new(kind, message)
+        let mut error = YamlError::new(kind, refusal.message)
             .with_fault(refusal.fault)
             .located(refusal.place);
-        error.path = path.map(Echo::from);
+        error.path = (kind != YamlErrorKind::Syntax)
+            .then(path)
+            .flatten()
+            .map(Echo::from);
         error
     }
 

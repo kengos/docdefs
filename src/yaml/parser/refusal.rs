@@ -124,6 +124,21 @@ impl Refusal {
         self.message = with_place(reason, self.place);
         self
     }
+
+    /// The refusal of a typed read at the field `path`: the message starts with
+    /// the path, unless it is the root's (`.`). That of a number that is not
+    /// finite stays as it is.
+    pub(in crate::yaml) fn at_field(mut self, path: &str) -> Self {
+        match self.kind {
+            RefusalKind::NotAList | RefusalKind::NotAMapping | RefusalKind::Mismatch => {
+                if path != "." {
+                    self.message = format!("{path}: {}", self.message);
+                }
+            }
+            RefusalKind::LocalTag | RefusalKind::Unreadable | RefusalKind::NonFinite => (),
+        }
+        self
+    }
 }
 
 /// `reason`, followed by the place the parser stopped at, as its own messages

@@ -59,7 +59,9 @@ pub(super) fn typed<T: DeserializeOwned>(
         let path: Option<Path> = path.take();
         let at_null = path.as_ref().and_then(|path| node_at(tree, path)) == Some(&Value::Null);
         let refusal = if at_null { refusal.at_null() } else { refusal };
-        YamlError::from_refusal(refusal, || path.map(|path| path.to_string()))
+        let path = path.map(|path| path.to_string());
+        let refusal = refusal.at_field(path.as_deref().unwrap_or("."));
+        YamlError::from_refusal(refusal, || path)
     })
 }
 

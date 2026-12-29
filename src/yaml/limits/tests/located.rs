@@ -4,7 +4,7 @@
 
 use super::{of_alias_events, of_depth, of_input_bytes, of_nodes};
 use crate::yaml::limits::Limits;
-use crate::yaml::parser::{Read, read};
+use crate::yaml::parser::{Read, Refusal, read};
 use crate::yaml::{Document, YamlError, from_str, parse, parse_within};
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
@@ -136,8 +136,8 @@ fn the_parsers_own_depth() {
 
 /// The refusal of aliases nested past the parser's own limit. No document is
 /// known to reach it before another limit, so the read hands the error back.
-fn nested_aliases(which: Read) -> YamlError {
-    let refusal = read("[1]", which, &Limits::default(), |de| {
+fn nested_aliases(which: Read) -> Refusal {
+    read("[1]", which, &Limits::default(), |de| {
         let elsewhere = String::deserialize(de).expect_err("a list is no string");
         Err::<(), _>(serde_saphyr::Error::AliasReplayStackDepthExceeded {
             depth: 129,
@@ -145,16 +145,15 @@ fn nested_aliases(which: Read) -> YamlError {
             location: elsewhere.location().expect("a place"),
         })
     })
-    .expect_err("handed back");
-    YamlError::from_refusal(refusal, || Some("k".to_owned()))
+    .expect_err("handed back")
 }
 
 #[test]
 fn aliases_nested_past_the_parsers_limit() {
     let line = "alias replay stack depth exceeded: depth=129 > 128 at line 1, column 1";
-    assert_eq!(nested_aliases(Read::Tree).located_message(), line);
-    assert_eq!(
-        nested_aliases(Read::Typed).located_message(),
-        format!("k: {line}")
-    );
+    let tree = YamlError::from_refusal(nested_aliases(Read::Tree), || Some("k".to_owned()));
+    assert_eq!(tree.located_message(), line);
+    let refusal = nested_aliases(Read::Typed).at_field("k");
+    let typed = YamlError::from_refusal(refusal, || Some("k".to_owned()));
+    assert_eq!(typed.located_message(), format!("k: {line}"));
 }
