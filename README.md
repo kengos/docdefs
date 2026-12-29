@@ -114,13 +114,13 @@ so do `yaml::parse_with` and `yaml::from_str_with`.
 | Limit on a document (`yaml::Limits`) | Default | Can be |
 | --- | --- | --- |
 | `input_bytes`: the size of the input | 16 MiB | any number |
-| `depth`: how many lists and mappings deep it nests | 120 | up to 120 |
+| `depth`: how many lists and mappings deep it nests | 120 | up to 120 (`yaml::Limits::MOST_DEPTH`) |
 | `nodes`: its keys, values, lists and mappings, aliases expanded | 4,000,000 | any number |
 | `alias_events`: what its aliases (`*name`) repeat, a value, a key, and the start and the end of a list or a mapping being one each | 100,000 | any number |
 
 | Limit on definitions (`SchemaLimits`) | Default | Can be |
 | --- | --- | --- |
-| `depth`: how many `properties` and `items` deep a schema nests | 16 | up to 64 |
+| `depth`: how many `properties` and `items` deep a schema nests | 16 | up to 64 (`SchemaLimits::MOST_DEPTH`) |
 | `nodes`: its fields and `items` in all | 4,096 | any number |
 | `enum_values`: the values of one `enum` | 256 | any number |
 | `display_formats`: the formats of one `displayFormats` | 256 | any number |

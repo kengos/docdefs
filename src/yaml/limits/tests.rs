@@ -9,7 +9,7 @@ use super::Limits;
 use crate::echo::Echo;
 use crate::yaml::parser::{Place, Read, Refusal, RefusalKind, options, read};
 use crate::yaml::{
-    Document, Over, YamlError, YamlErrorKind, from_str, from_str_with, parse, parse_with,
+    Document, MAX_DEPTH, Over, YamlError, YamlErrorKind, from_str, from_str_with, parse, parse_with,
 };
 use crate::{Limit, LimitError};
 use serde::Deserialize;
@@ -131,6 +131,16 @@ fn a_depth_past_the_most_it_can_be_is_refused() {
         of(121).to_string(),
         "the limit `depth` is 121, over the most it can be, 120"
     );
+}
+
+#[test]
+fn the_most_the_depth_can_be_is_a_public_number() {
+    assert_eq!(Limits::MOST_DEPTH, 120);
+    assert_eq!(MAX_DEPTH, 120);
+    let limits = Limits::default().with_depth(Limits::MOST_DEPTH);
+    assert_eq!(limits.map(|limits| limits.depth()), Ok(120));
+    let refused = Limits::default().with_depth(Limits::MOST_DEPTH + 1);
+    assert_eq!(refused.map_err(|error| error.most), Err(120));
 }
 
 /// The limits on text and on the values under anchors do not refuse a small

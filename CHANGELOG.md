@@ -19,7 +19,8 @@ built with `new`.
 - Every limit can be lowered, and every limit can be raised but two: the depth of
   a document (at most 120) and the depth of a schema (at most 64), because deeper
   ones can overflow the stack rather than give an error. A depth over the most is a
-  `LimitError`, a type of its own.
+  `LimitError`, a type of its own. `yaml::Limits::MOST_DEPTH` (120) and
+  `SchemaLimits::MOST_DEPTH` (64) are these numbers.
 - The functions without `_with` read under the defaults, which are what they
   were, and give the same results. `yaml::MAX_INPUT_BYTES`, `MAX_SCHEMA_DEPTH`
   and the other constants keep their values and are the defaults.

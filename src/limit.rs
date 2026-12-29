@@ -17,8 +17,9 @@ pub enum Limit {
     /// The size of the input, in bytes. The default is
     /// [`crate::yaml::MAX_INPUT_BYTES`].
     InputBytes,
-    /// How many collections deep a document nests. The default, and the most it
-    /// can be, is [`crate::yaml::MAX_DEPTH`]. In a typed read each newtype
+    /// How many collections deep a document nests. The default is
+    /// [`crate::yaml::MAX_DEPTH`], and the most it can be is
+    /// [`crate::yaml::Limits::MOST_DEPTH`]. In a typed read each newtype
     /// struct counts as one level too.
     Depth,
     /// How many keys, values, lists and mappings a document holds, with its
@@ -34,7 +35,8 @@ pub enum Limit {
     /// How many values a document holds under its anchors, used or not.
     AnchoredValues,
     /// How many levels deep a definitions schema nests. The default is
-    /// [`crate::MAX_SCHEMA_DEPTH`], and the most it can be is 64.
+    /// [`crate::MAX_SCHEMA_DEPTH`], and the most it can be is
+    /// [`crate::SchemaLimits::MOST_DEPTH`].
     SchemaDepth,
     /// How many schema nodes definitions declare. The default is
     /// [`crate::MAX_SCHEMA_NODES`].

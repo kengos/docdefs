@@ -12,8 +12,8 @@ use crate::limit::{Limit, LimitError};
 /// reads under the default.
 ///
 /// A limit can be lowered to 0, and raised as far as a `usize` goes, except the
-/// depth. What a document inside raised limits takes to read, in time and in
-/// memory, is the caller's to bound. The other limits on a document follow from
+/// depth ([`Limits::MOST_DEPTH`]). What a document inside raised limits takes to
+/// read, in time and in memory, is the caller's to bound. The other limits on a document follow from
 /// these ([`Limit::setting`]): its text, and the text copied for its anchors, may
 /// each be as many bytes as the input, and the values under its anchors twice as
 /// many as the events its aliases replay.
@@ -28,7 +28,8 @@ use crate::limit::{Limit, LimitError};
 /// let over = refused.over.expect("a limit");
 /// assert_eq!((over.limit, over.most, over.given), (Limit::InputBytes, 8, Some(9)));
 ///
-/// let error = Limits::default().with_depth(121).expect_err("120 is the most");
+/// let error = Limits::default().with_depth(121).expect_err("over the most");
+/// assert_eq!(Limits::MOST_DEPTH, 120);
 /// assert_eq!((error.limit, error.given, error.most), (Limit::Depth, 121, 120));
 /// # Ok::<(), docdefs::LimitError>(())
 /// ```
@@ -52,6 +53,10 @@ impl Default for Limits {
 }
 
 impl Limits {
+    /// The most [`Self::with_depth`] takes, for a caller that shows or checks a
+    /// setting of its own. The default, [`MAX_DEPTH`], is the same number.
+    pub const MOST_DEPTH: usize = 120;
+
     /// Sets [`Self::input_bytes`]. A document is refused for its text too when
     /// that is over this number, and some of it counts for more bytes than are
     /// written: a standard tag (`!!int`) for its expanded name, the escapes
@@ -65,14 +70,14 @@ impl Limits {
         }
     }
 
-    /// Sets [`Self::depth`], up to [`MAX_DEPTH`]: reading a document nested
-    /// deeper can overflow the stack, which ends the process.
+    /// Sets [`Self::depth`], up to [`Self::MOST_DEPTH`]: reading a document
+    /// nested deeper can overflow the stack, which ends the process.
     pub fn with_depth(self, levels: usize) -> Result<Self, LimitError> {
-        if levels > MAX_DEPTH {
+        if levels > Self::MOST_DEPTH {
             return Err(LimitError {
                 limit: Limit::Depth,
                 given: levels,
-                most: MAX_DEPTH,
+                most: Self::MOST_DEPTH,
             });
         }
         Ok(Limits {
