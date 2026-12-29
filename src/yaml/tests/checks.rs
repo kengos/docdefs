@@ -68,10 +68,10 @@ fn nesting_is_read_to_the_bound_and_refused_one_past_it() {
         // refusal is this door's and names the collection that is too deep.
         // The path is the document's, so it is clipped like any echo of it.
         let err = refused(&nested_sequences(MAX_DEPTH + 1), YamlErrorKind::TooDeep);
-        assert_eq!(err.path, Some(Echo::from("[0]".repeat(MAX_DEPTH))));
+        assert_eq!(err.path, Some(Echo::from("[0]".repeat(120))));
         assert!(err.message.contains("deeper than 120 levels"), "{err:?}");
         let err = refused(&nested_mappings(MAX_DEPTH + 1), YamlErrorKind::TooDeep);
-        assert_eq!(err.path, Some(Echo::from(vec!["a"; MAX_DEPTH].join("."))));
+        assert_eq!(err.path, Some(Echo::from(vec!["a"; 120].join("."))));
     });
 }
 
@@ -218,6 +218,11 @@ fn the_cap_is_sixteen_mebibytes() {
     assert_eq!(MAX_INPUT_BYTES, 16 * 1024 * 1024);
 }
 
+#[test]
+fn the_aliases_of_a_document_replay_a_hundred_thousand_events() {
+    assert_eq!(MAX_ALIAS_EVENTS, 100_000);
+}
+
 /// The billion-laughs shape: `levels` anchors, each a list of ten aliases to
 /// the one before, then a key holding the last. Each level replays ten times
 /// the events of the one before.
@@ -238,20 +243,14 @@ fn alias_expansion_is_bounded_by_one_total_whatever_the_input_size() {
     parse(&laughs(3)).expect("parses");
     let err = refused(&laughs(5), YamlErrorKind::Syntax);
     assert!(err.message.contains("total_replayed_events"), "{err:?}");
-    assert!(
-        err.message.contains(&format!("> {MAX_ALIAS_EVENTS}")),
-        "{err:?}"
-    );
+    assert!(err.message.contains("> 100000"), "{err:?}");
     assert!(err.line > 0, "{err:?}");
     // Padding the document does not buy a bigger bomb: the bound is a
     // number, not a multiple of the input.
     let padding = format!("pad: \"{}\"\n", "p".repeat(4 * 1024 * 1024));
     parse(&format!("{padding}{}", laughs(3))).expect("parses");
     let err = refused(&format!("{padding}{}", laughs(5)), YamlErrorKind::Syntax);
-    assert!(
-        err.message.contains(&format!("> {MAX_ALIAS_EVENTS}")),
-        "{err:?}"
-    );
+    assert!(err.message.contains("> 100000"), "{err:?}");
 }
 
 #[test]

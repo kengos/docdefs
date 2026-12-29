@@ -20,8 +20,8 @@ fn sanitize_clips_by_characters_not_bytes() {
     // a third as many characters as intended).
     let wide = "あ".repeat(300);
     let out = sanitize(&wide, MAX_ECHO);
-    assert_eq!(out.chars().count(), MAX_ECHO);
-    assert_eq!(out.len(), MAX_ECHO * 3);
+    assert_eq!(out.chars().count(), 200);
+    assert_eq!(out.len(), 600);
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn sanitize_leaves_a_value_at_the_cap_untouched_and_cuts_one_past_it() {
     assert_eq!(sanitize(&at_cap, MAX_ECHO), at_cap);
 
     let past_cap = "x".repeat(MAX_ECHO + 1);
-    assert_eq!(sanitize(&past_cap, MAX_ECHO).chars().count(), MAX_ECHO);
+    assert_eq!(sanitize(&past_cap, MAX_ECHO).chars().count(), 200);
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn echo_marks_a_clipped_value_and_leaves_a_short_one_unmarked() {
     let long = Echo::from("k".repeat(MAX_ECHO + 1));
     assert!(long.as_str().ends_with('…'));
     // The marker is the only character past the cap.
-    assert_eq!(long.as_str().chars().count(), MAX_ECHO + 1);
+    assert_eq!(long.as_str().chars().count(), 201);
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_hostile_payload_is_bounded_at_the_message_cap_too() {
     // this is the behavioural half — a payload no host would ever print in
     // full still comes back bounded.
     let huge = "m".repeat(10_000);
-    assert_eq!(sanitize(&huge, MAX_MESSAGE).chars().count(), MAX_MESSAGE);
+    assert_eq!(sanitize(&huge, MAX_MESSAGE).chars().count(), 400);
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn the_truncation_marker_counts_by_the_same_rule_the_strip_uses() {
     // cap, so the marker must be absent.
     let padded = format!("{}{}", "\u{202e}".repeat(300), "a".repeat(MAX_ECHO));
     let out = sanitize_marked(&padded, MAX_ECHO);
-    assert_eq!(out, "a".repeat(MAX_ECHO));
+    assert_eq!(out, "a".repeat(200));
     assert!(!out.ends_with('…'));
 }
 
@@ -187,11 +187,11 @@ fn an_inline_echo_leaves_most_of_the_arg_budget_to_the_prose() {
     // a realistic sentence still fits inside MAX_ECHO.
     let hostile = "z".repeat(10_000);
     let value = Echo::inline(&hostile);
-    assert_eq!(value.as_str().chars().count(), MAX_INLINE_ECHO + 1);
+    assert_eq!(value.as_str().chars().count(), 81);
 
     let composed = format!("asset `{value}`: unrecognized image format");
     assert!(
-        composed.chars().count() <= MAX_ECHO,
+        composed.chars().count() <= 200,
         "a composed message must survive the arg clip intact: {} chars",
         composed.chars().count()
     );

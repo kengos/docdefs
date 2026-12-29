@@ -14,7 +14,7 @@ fn a_definitions_document_at_the_cap_is_still_parsed() {
         "{doc}{}",
         "#".repeat(crate::yaml::MAX_INPUT_BYTES - doc.len())
     );
-    assert_eq!(defs.len(), crate::yaml::MAX_INPUT_BYTES);
+    assert_eq!(defs.len(), 16 * 1024 * 1024);
     parse_definitions(&defs).expect("the admitted maximum must parse");
 }
 

@@ -21,7 +21,7 @@ fn oversize_params_are_refused_before_the_parse() {
 fn params_at_the_cap_are_still_parsed() {
     let doc = "order: { code: A1 }\n";
     let params = format!("{doc}{}", "#".repeat(MAX_INPUT_BYTES - doc.len()));
-    assert_eq!(params.len(), MAX_INPUT_BYTES);
+    assert_eq!(params.len(), 16 * 1024 * 1024);
     let value = parse_params(&params).expect("the admitted maximum must parse");
     assert_eq!(
         resolve_path(&value, "order.code").and_then(|v| v.as_str()),
