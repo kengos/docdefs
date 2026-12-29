@@ -1,7 +1,7 @@
 //! Not part of this crate's API: what `shojiku-core` uses to read its
 //! templates through the same YAML door, with the same errors. It may change
 //! in any minor version, without a note in the changelog; a patch version
-//! leaves it alone, so `docdefs = "0.1"` stays safe for that crate.
+//! leaves it alone, so `docdefs = "0.2"` stays safe for that crate.
 //!
 //! A template holds internally tagged enums, which `serde` buffers and reads
 //! again, so a failure inside one loses its path. `shojiku-core` finds the

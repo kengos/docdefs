@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.2.0)
+## 0.2.0
 
 The limits a document is read under can be set. Breaking: an error now says by
 type whether a document is not well-formed, over a limit, or breaks a rule at one
@@ -22,9 +22,9 @@ built with `new`.
   `LimitError`, a type of its own. `yaml::Limits::MOST_DEPTH` (120) and
   `SchemaLimits::MOST_DEPTH` (64) are these numbers.
 - The functions without `_with` read under the defaults, which are what they
-  were, and give the same results. `yaml::MAX_INPUT_BYTES`, `MAX_SCHEMA_DEPTH`
+  were: they read and refuse the same documents. `yaml::MAX_INPUT_BYTES`, `MAX_SCHEMA_DEPTH`
   and the other constants keep their values and are the defaults.
-- A typed read of `Definitions` or `Schema` that does not go through
+- Changed: a typed read of `Definitions` or `Schema` that does not go through
   `parse_definitions` (`yaml::from_str`, `yaml::from_value`, `serde_json`) refuses
   a schema nested deeper than 64 levels (`SchemaLimits::MOST_DEPTH`), as an error
   of that reader: `YamlErrorKind::Shape` from `docdefs::yaml`.
@@ -49,8 +49,8 @@ built with `new`.
 
 `limit` and `reason` have a fixed name for a log or another language:
 `Limit::KeyPath.as_str()` is `"key_path"` and `Reason::DuplicateKey.as_str()` is
-`"duplicate_key"`. `Limit::setting` is the limit whose number decides another
-one. Both types may gain names in a minor version.
+`"duplicate_key"`. `limit.setting()` is the limit to raise for it:
+`Limit::InputBytes` for `Limit::TextBytes`. Both types may gain names in a minor version.
 
 The `Error` of a typed read stopped by a limit the parser counts itself has
 `path: None`, and the message still starts with the path of the field it was
@@ -98,6 +98,10 @@ bidirectional characters, as every other error does.
 return `Findings`, where they called a function with each one. `reported` holds the
 first ones, `unreported` counts the others, and `is_empty` says whether there is no
 problem at all.
+
+`Findings` may gain a field in a minor version: read `reported` and `unreported`,
+or take it apart with `let Findings { reported, unreported, .. } = findings;`. A
+program outside the crate cannot build one.
 
 | 0.1 | 0.2.0 |
 | --- | --- |
