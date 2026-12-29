@@ -5,9 +5,11 @@
 //!
 //! The nesting cap is the one check made BEFORE the typed parse, on the
 //! pass-1 tree ([`check_depth`]): a `Schema` nests through `properties`
-//! and `items`, and a deep enough chain inside the YAML door's own bound could
-//! exhaust a thread's stack while being read into the model — an abort, not
-//! an error. The rest run after it, over the parsed [`Definitions`].
+//! and `items`, and a chain deep enough inside the YAML door's own bound could
+//! exhaust a thread's stack while being read into the model. The model itself
+//! only refuses one past the most the limit can be (`schema/nesting.rs`), and
+//! without the place in an [`Error::OverLimit`]. The rest run after it, over the
+//! parsed [`Definitions`].
 
 use super::Definitions;
 use super::limits::SchemaLimits;

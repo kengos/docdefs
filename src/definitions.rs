@@ -44,7 +44,9 @@ pub use schema::{EnumEntry, FieldType, FormatVariant, LabeledEnumValue, Schema, 
            `enum` and the formats of a `displayFormats` ([`SchemaLimits`]) are \
            checked there, not by this type's `Deserialize`: \
            a `Definitions` read with `serde` directly has none of them, nor the checks \
-           that the root is `type: object` and that each key sits on a type it applies to.\n\n\
+           that the root is `type: object` and that each key sits on a type it applies to. \
+           Such a read only refuses a schema nested deeper than 64 levels \
+           ([`SchemaLimits::MOST_DEPTH`]).\n\n\
            Build one with [`Definitions::new`]: a minor version may add a field."
 )]
 #[derive(Debug, Clone, Serialize, Deserialize)]

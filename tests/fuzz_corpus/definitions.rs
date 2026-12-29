@@ -1,13 +1,14 @@
 //! The property of the `definitions` fuzz target, which includes this file: under
 //! any limits, definitions are what they are under the default ones or are over
 //! a limit, what is read lies inside the limits, what is refused over one does not
-//! where that can be counted, and the checks walk what is read.
+//! where that can be counted, and the checks walk what is read. A typed read of
+//! its own reads the same definitions, and none of more than 64 levels.
 
 use crate::limits::{self, Draw, Outcome, assert_same, document, is_over, is_raised, most};
 use docdefs::yaml::Limits;
 use docdefs::{
     Definitions, Error, Limit, Schema, SchemaLimits, check_definitions, check_params,
-    parse_definitions, parse_definitions_with, parse_params,
+    parse_definitions, parse_definitions_with, parse_params, yaml,
 };
 use std::collections::BTreeMap;
 
@@ -29,6 +30,10 @@ pub fn check(text: &str, round: u64) -> Outcome {
         assert!(held.display_formats <= 256, "{held:?}");
         assert!(held.key_path <= 1_000, "{held:?}");
         walk(defs);
+    }
+    // No limit is drawn for this one, so once is enough.
+    if round == 0 {
+        read_by_type(text, expected.is_ok());
     }
 
     let mut draw = Draw::new(text, round);
@@ -77,6 +82,15 @@ pub fn check(text: &str, round: u64) -> Outcome {
     assert!(held.key_path <= schema.key_path(), "{held:?}, {under}");
     walk(&defs);
     Outcome::Read
+}
+
+/// Reads `text` as the type alone, which checks nothing of a schema but how deep
+/// it nests. `parses` is whether `parse_definitions` reads it.
+fn read_by_type(text: &str, parses: bool) {
+    match yaml::from_str::<Definitions>(text) {
+        Ok(defs) => assert!(Held::of(&defs).depth <= 64),
+        Err(err) => assert!(!parses, "{err:?}"),
+    }
 }
 
 /// Limits of a schema, each small, the default one, or the most it can be. For all

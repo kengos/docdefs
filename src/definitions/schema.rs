@@ -6,10 +6,11 @@ use std::collections::BTreeMap;
 
 // For the links in the doc comments below.
 #[cfg(doc)]
-use super::limits::{MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES};
+use super::limits::{MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES, SchemaLimits};
 
 mod enum_entry;
 mod field_type;
+mod nesting;
 
 pub use enum_entry::{EnumEntry, LabeledEnumValue};
 pub use field_type::FieldType;
@@ -21,7 +22,11 @@ pub use field_type::FieldType;
 // `definitions.rs`.
 #[cfg_attr(
     doc,
-    doc = "\nBuild one with [`Schema::new`]: a minor version may add a field."
+    doc = "\nA schema nested deeper than 64 levels ([`SchemaLimits::MOST_DEPTH`]) is \
+           refused whatever it is read with. [`parse_definitions`](crate::parse_definitions) \
+           refuses one over the limit it is given, 16 levels by default, as an \
+           [`Error::OverLimit`](crate::Error::OverLimit) that says where.\n\n\
+           Build one with [`Schema::new`]: a minor version may add a field."
 )]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -74,12 +79,16 @@ pub struct Schema {
     pub required: Vec<String>,
     /// Child schemas (objects only). Iteration order is sorted; display
     /// order is the GUI's own (order-preserving) parse, not the engine's.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "nesting::properties",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
     pub properties: BTreeMap<String, Schema>,
     /// The element schema (arrays only).
     #[serde(
         default,
-        deserialize_with = "written",
+        deserialize_with = "nesting::items",
         skip_serializing_if = "Option::is_none"
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Schema"))]
