@@ -1,14 +1,17 @@
 //! The default limits and what follows from them, and that a read keeps to the
 //! limits it is given: each lowered one refuses a small document, and the
-//! refusal names its value.
+//! refusal names its value. (`raised.rs` has the limits above the defaults.)
 
 mod located;
+mod raised;
 
 use super::Limits;
-use crate::Limit;
 use crate::echo::Echo;
 use crate::yaml::parser::{Place, Read, Refusal, RefusalKind, options, read};
-use crate::yaml::{Document, Over, YamlError, YamlErrorKind, from_str, parse, parse_within};
+use crate::yaml::{
+    Document, Over, YamlError, YamlErrorKind, from_str, from_str_with, parse, parse_with,
+};
+use crate::{Limit, LimitError};
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use std::collections::BTreeMap;
@@ -34,41 +37,29 @@ fn over(limit: Limit, most: usize, column: usize, message: &str) -> YamlError {
 /// The refusal of `input` read under `limits`; the default limits read it.
 fn refused(input: &str, limits: Limits) -> YamlError {
     parse(input).expect("the default limits read it");
-    parse_within(input, &limits)
+    parse_with(input, &limits)
         .map(|_| ())
         .expect_err("the lowered limit refuses it")
 }
 
 fn reads(input: &str, limits: Limits) {
-    parse_within(input, &limits).expect("the limit itself is read");
+    parse_with(input, &limits).expect("the limit itself is read");
 }
 
-fn of_input_bytes(input_bytes: usize) -> Limits {
-    Limits {
-        input_bytes,
-        ..Limits::default()
-    }
+fn of_input_bytes(bytes: usize) -> Limits {
+    Limits::default().with_input_bytes(bytes)
 }
 
-fn of_depth(depth: usize) -> Limits {
-    Limits {
-        depth,
-        ..Limits::default()
-    }
+fn of_depth(levels: usize) -> Limits {
+    Limits::default().with_depth(levels).expect("at most 120")
 }
 
 fn of_nodes(nodes: usize) -> Limits {
-    Limits {
-        nodes,
-        ..Limits::default()
-    }
+    Limits::default().with_nodes(nodes)
 }
 
-fn of_alias_events(alias_events: usize) -> Limits {
-    Limits {
-        alias_events,
-        ..Limits::default()
-    }
+fn of_alias_events(events: usize) -> Limits {
+    Limits::default().with_alias_events(events)
 }
 
 #[test]
@@ -91,26 +82,81 @@ fn the_text_the_anchors_and_the_parsers_depth_follow_from_the_defaults() {
 
 #[test]
 fn what_follows_from_the_largest_number_does_not_overflow() {
-    let limits = Limits {
-        input_bytes: usize::MAX,
-        depth: usize::MAX,
-        nodes: usize::MAX,
-        alias_events: usize::MAX,
-    };
+    let limits = Limits::default()
+        .with_input_bytes(usize::MAX)
+        .with_nodes(usize::MAX)
+        .with_alias_events(usize::MAX);
+    assert_eq!(limits.input_bytes(), usize::MAX);
+    assert_eq!(limits.nodes(), usize::MAX);
+    assert_eq!(limits.alias_events(), usize::MAX);
     assert_eq!(limits.text_bytes(), usize::MAX);
     assert_eq!(limits.anchored_text_bytes(), usize::MAX);
     assert_eq!(limits.anchored_values(), usize::MAX);
-    assert_eq!(limits.parser_depth(), usize::MAX);
+    // They read a document as any other limits do.
+    let read = |input| parse_with(input, &limits).map(Document::into_tree);
+    assert_eq!(read("[&a 1, *a]"), parse("[1, 1]").map(Document::into_tree));
+}
+
+#[test]
+fn each_limit_is_set_alone() {
+    let limits = Limits::default()
+        .with_input_bytes(1)
+        .with_depth(2)
+        .expect("at most 120")
+        .with_nodes(3)
+        .with_alias_events(4);
+    assert_eq!(limits.input_bytes(), 1);
+    assert_eq!(limits.depth(), 2);
+    assert_eq!(limits.nodes(), 3);
+    assert_eq!(limits.alias_events(), 4);
+}
+
+#[test]
+fn a_depth_past_the_most_it_can_be_is_refused() {
+    for levels in [0, 120] {
+        let limits = Limits::default().with_depth(levels).expect("at most 120");
+        assert_eq!(limits.depth(), levels);
+    }
+    let of = |given| LimitError {
+        limit: Limit::Depth,
+        given,
+        most: 120,
+    };
+    assert_eq!(Limits::default().with_depth(121), Err(of(121)));
+    assert_eq!(
+        Limits::default().with_depth(usize::MAX),
+        Err(of(usize::MAX))
+    );
+    assert_eq!(
+        of(121).to_string(),
+        "the limit `depth` is 121, over the most it can be, 120"
+    );
+}
+
+/// The limits on text and on the values under anchors do not refuse a small
+/// document that has more events than bytes, or whose aliases expand to little.
+#[test]
+fn a_small_document_reads_under_a_limit_of_its_own_size() {
+    for input in ["", "1", "[]", "a: 1", "{\"a\": 1}", "[&a 1, *a, *a]"] {
+        reads(input, of_input_bytes(input.len()));
+    }
+}
+
+#[test]
+fn a_type_is_read_under_the_limits_given() {
+    let limits = of_nodes(3);
+    assert_eq!(from_str_with::<Vec<u8>>("[1, 2]", &limits), Ok(vec![1, 2]));
+    let refused = from_str_with::<Vec<u8>>("[1, 2, 3]", &limits).expect_err("one node more");
+    let over = refused.over.expect("a limit");
+    assert_eq!((over.limit, over.most), (Limit::Nodes, 3));
 }
 
 #[test]
 fn the_parser_is_set_to_the_limits_of_the_read() {
-    let limits = Limits {
-        input_bytes: 1_000,
-        depth: 20,
-        nodes: 300,
-        alias_events: 40,
-    };
+    let limits = of_depth(20)
+        .with_input_bytes(1_000)
+        .with_nodes(300)
+        .with_alias_events(40);
     for which in [Read::Tree, Read::Typed] {
         let options = options(which, &limits);
         let budget = options.budget.expect("the parser has a budget");
@@ -121,11 +167,11 @@ fn the_parser_is_set_to_the_limits_of_the_read() {
         assert_eq!(budget.max_total_scalar_bytes, 1_000);
         assert_eq!(options.alias_limits.max_total_replayed_events, 40);
         assert_eq!(options.alias_limits.max_replay_stack_depth, 28);
-        // These do not follow the limits: they are at or above what a document
-        // inside the default limits can hold.
-        assert_eq!(budget.max_events, 16_777_216);
-        assert_eq!(budget.max_aliases, 16_777_216);
-        assert_eq!(budget.max_anchors, 16_777_216);
+        // No limit: a document is refused for its size, its nodes or its
+        // replayed events.
+        assert_eq!(budget.max_events, usize::MAX);
+        assert_eq!(budget.max_aliases, usize::MAX);
+        assert_eq!(budget.max_anchors, usize::MAX);
     }
 }
 
@@ -326,7 +372,7 @@ fn a_lowered_input_size_lowers_the_text_under_the_anchors() {
 fn a_typed_read_keeps_to_the_limits_its_document_was_read_under() {
     // Over the default limit on alias events: both reads need the raised one.
     let input = format!("[&a 1{}]", ", *a".repeat(100_001));
-    let doc = parse_within(&input, &of_alias_events(100_001)).expect("the raised limit reads it");
+    let doc = parse_with(&input, &of_alias_events(100_001)).expect("the raised limit reads it");
     let read: Vec<u8> = doc.typed().expect("the typed read has the same limit");
     assert_eq!(read, vec![1; 100_002]);
 

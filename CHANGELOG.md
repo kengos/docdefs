@@ -2,8 +2,30 @@
 
 ## Unreleased (0.2.0)
 
-Breaking: an error now says by type whether a document is not well-formed, over
-a limit, or breaks a rule at one place.
+The limits a document is read under can be set. Breaking: an error now says by
+type whether a document is not well-formed, over a limit, or breaks a rule at one
+place.
+
+### Limits
+
+- `yaml::Limits` holds the limits of a document: `with_input_bytes`,
+  `with_depth`, `with_nodes` and `with_alias_events` set them.
+- `SchemaLimits` holds the limits of definitions: `with_depth`, `with_nodes`,
+  `with_enum_values`, `with_display_formats` and `with_key_path` set them.
+- `parse_params_with`, `parse_definitions_with`, `read_definitions_with`,
+  `yaml::parse_with` and `yaml::from_str_with` read under them.
+  `yaml::Document::typed` reads under the limits its document was read with.
+- Every limit can be lowered, and every limit can be raised but two: the depth of
+  a document (at most 120) and the depth of a schema (at most 64), because deeper
+  ones can overflow the stack rather than give an error. A depth over the most is a
+  `LimitError`, a type of its own.
+- The functions without `_with` read under the defaults, which are what they
+  were, and give the same results. `yaml::MAX_INPUT_BYTES`, `MAX_SCHEMA_DEPTH`
+  and the other constants keep their values and are the defaults.
+- The JSON Schema of the `schema` feature describes `enum` and `displayFormats` in
+  other words: the number of entries each may have is a default, not a fixed cap.
+
+### Errors
 
 `Error` has three variants, and `Limit` and `Reason` name what is wrong. A
 `match` over `Error` changes like this:

@@ -4,8 +4,10 @@
 //! Every refusal that does not depend on WHICH document a door reads is made
 //! HERE, while the document is being read into a [`Value`], so that no
 //! caller can forget one. (A bound that belongs to one document, such as
-//! a definitions schema's depth, stays with that document's reader.) What
-//! the door refuses:
+//! a definitions schema's depth, stays with that document's reader.) How much a
+//! document may hold is set with [`Limits`], for [`parse_with`] and
+//! [`from_str_with`]; the numbers below are the defaults, which every other
+//! read is under. What the door refuses:
 //!
 //! - an input over [`MAX_INPUT_BYTES`], refused unread;
 //! - a document nested deeper than [`MAX_DEPTH`] collections — counted here,
@@ -39,6 +41,10 @@
 //!
 //!   What is under two anchors counts twice for them.
 //!
+//! The two limits on text are the size of the input, and the one on the values
+//! under anchors is twice the number of replayed events: they follow what a
+//! caller sets for those.
+//!
 //! A document over any of these limits is a [`YamlErrorKind::OverLimit`], and
 //! [`YamlError::over`] names the limit.
 //!
@@ -59,25 +65,26 @@
 //! all still reads as an empty mapping or list from the source; its tree is
 //! [`Value::Null`], which [`from_value`] refuses there.
 
-use limits::Limits;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-/// How many collections deep a document may nest, counting the outermost.
+/// How many collections deep a document may nest, counting the outermost: the
+/// default, and the most [`Limits::with_depth`] takes.
 ///
 /// Counted by the door itself, and the parser is set to refuse only a few
 /// levels deeper, so this bound, with its path, is the one that decides.
 pub const MAX_DEPTH: usize = 120;
 
-/// The largest input the door reads, in bytes.
+/// The largest input the door reads, in bytes: the default, which
+/// [`Limits::with_input_bytes`] changes.
 ///
-/// 16 MiB: no legal document is anywhere near it, while a hostile one cannot
-/// make its reader hold and walk an arbitrarily large tree. A caller that
-/// reports the refusal in an error type of its own compares against this one
-/// number.
+/// 16 MiB: few documents are anywhere near it, while a hostile one cannot
+/// make its reader hold and walk an arbitrarily large tree. The limit a refused
+/// document was read under is in the refusal ([`Over::most`]).
 pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 
-/// How many events the aliases of one document may replay in all.
+/// How many events the aliases of one document may replay in all: the default,
+/// which [`Limits::with_alias_events`] changes.
 ///
 /// A fixed number rather than one that grows with the document, so a small
 /// document cannot expand into a tree far larger than itself (the
@@ -87,6 +94,7 @@ pub const MAX_ALIAS_EVENTS: usize = 100_000;
 
 pub use error::{Over, YamlError, YamlErrorKind};
 pub use fault::TreeError;
+pub use limits::Limits;
 pub use value::Value;
 
 /// A document that passed every check of this door: its tree, and the source
@@ -115,19 +123,22 @@ impl<'a> Document<'a> {
     ///
     /// A quoted number (`"10"`) is a string and is refused where `T` wants a
     /// number. Each newtype struct counts as one more level of nesting, so a
-    /// recursive one is refused before the document reaches [`MAX_DEPTH`].
+    /// recursive one is refused before the document reaches the depth it may nest
+    /// to.
     pub fn typed<T: DeserializeOwned>(&self) -> Result<T, YamlError> {
         read::typed(self.source, &self.tree, &self.limits)
     }
 }
 
-/// Reads `input` through every check this door makes.
+/// Reads `input` through every check this door makes, under the default
+/// [`Limits`].
 pub fn parse(input: &str) -> Result<Document<'_>, YamlError> {
-    parse_within(input, &Limits::default())
+    parse_with(input, &Limits::default())
 }
 
-/// [`parse`] under `limits`.
-fn parse_within<'a>(input: &'a str, limits: &Limits) -> Result<Document<'a>, YamlError> {
+/// [`parse`] under `limits`. [`Document::typed`] then reads under the same
+/// ones.
+pub fn parse_with<'a>(input: &'a str, limits: &Limits) -> Result<Document<'a>, YamlError> {
     let tree = build::tree(input, limits)?;
     Ok(Document {
         source: input,
@@ -141,8 +152,10 @@ fn parse_within<'a>(input: &'a str, limits: &Limits) -> Result<Document<'a>, Yam
 /// document of unknown depth on a thread with at least this much stack in a
 /// debug build.
 ///
-/// Measured: the reads of this crate's tests at [`MAX_DEPTH`] pass with 3 MiB
-/// in a debug build. A release build needs less.
+/// Measured: the reads of this crate's tests at [`MAX_DEPTH`] pass with 3.5 MiB
+/// in a debug build, those of a definitions schema of 64 levels included, the
+/// most [`SchemaLimits::with_depth`](crate::SchemaLimits::with_depth) takes. A
+/// release build needs less.
 pub const DEEP_DOCUMENT_STACK: usize = 4 << 20;
 
 /// Runs `read` on a thread of [`DEEP_DOCUMENT_STACK`]. An overflow aborts
@@ -163,6 +176,11 @@ pub(crate) fn on_a_deep_document_stack<T: Send + 'static>(
 /// [`parse`], then [`Document::typed`].
 pub fn from_str<T: DeserializeOwned>(input: &str) -> Result<T, YamlError> {
     parse(input)?.typed()
+}
+
+/// [`parse_with`], then [`Document::typed`].
+pub fn from_str_with<T: DeserializeOwned>(input: &str, limits: &Limits) -> Result<T, YamlError> {
+    parse_with(input, limits)?.typed()
 }
 
 /// Writes `value` as a YAML document. The other half of the door: a document

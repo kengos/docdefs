@@ -9,6 +9,9 @@
 //! - [`yaml`] is the reader underneath: YAML (and JSON) from an untrusted
 //!   source, bounded in size, depth, alias expansion and what it holds in
 //!   all.
+//! - [`yaml::Limits`] and [`SchemaLimits`] set those bounds and the ones of a
+//!   schema, for the functions whose names end in `_with`. A document over one
+//!   is an [`Error::OverLimit`], and [`Limit`] names it.
 //! - [`Echo`] is a bounded quotation of untrusted text, free of control and
 //!   bidirectional characters. [`Error`] and [`yaml::YamlError`] quote only
 //!   through it.
@@ -59,13 +62,13 @@ pub use checks::{
 };
 pub use definitions::{
     Definitions, EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_DISPLAY_FORMATS,
-    MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaType,
-    parse_definitions, read_definitions,
+    MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES, Schema, SchemaLimits,
+    SchemaType, parse_definitions, parse_definitions_with, read_definitions, read_definitions_with,
 };
 pub use echo::{Echo, MAX_ECHO, MAX_INLINE_ECHO, MAX_MESSAGE, sanitize, sanitize_marked};
 pub use error::{Error, Reason};
-pub use limit::Limit;
-pub use params::{is_blank, parse_params, resolve_path};
+pub use limit::{Limit, LimitError};
+pub use params::{is_blank, parse_params, parse_params_with, resolve_path};
 
 /// The README's example, compiled and run with the doctests.
 #[cfg(doctest)]

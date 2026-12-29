@@ -5,22 +5,24 @@
 //! is where a crash the fuzzer finds becomes a regression test: put the input
 //! into `fuzz/corpus/<target>/` and it is replayed from then on.
 //!
-//! The bar is "does not panic"; for definitions that are read, that no key
-//! path is over its length and no `displayFormats` over its number; and for the
-//! checks, that the findings within a limit are the first of all of them, with
-//! the rest counted; and for the YAML reader and writer, that a tree written out
-//! reads back as itself or is over a limit (`yaml.rs`). A reader returns a
-//! `Result`, so a seed being REFUSED is a pass.
+//! The bar is "does not panic", and what each target checks: for params and
+//! definitions, that a limit below its default one only refuses, that what is read
+//! lies inside the limits and what is refused does not, where that can be counted
+//! (`params.rs`, `definitions.rs`); for the checks, that the findings within a
+//! limit are the first of all of them, with the rest counted; and for the YAML reader and writer, that a tree written out reads
+//! back as itself or is over a limit (`yaml.rs`). A reader returns a `Result`, so
+//! a seed being REFUSED is a pass.
 
 #[allow(deprecated)] // `check_params`, which reports every finding.
 use docdefs::check_params;
-use docdefs::{
-    Limit, Schema, check_definitions, check_params_within, parse_definitions, parse_params,
-    resolve_path,
-};
-use std::collections::BTreeMap;
+use docdefs::yaml::Limits;
+use docdefs::{Error, Limit, SchemaLimits, check_params_within, parse_definitions, parse_params};
+use limits::{Held, Outcome, is_over};
 use yaml::{Trip, limit_of, round_trip};
 
+mod definitions;
+mod limits;
+mod params;
 mod yaml;
 
 /// Every seed committed for one fuzz target, as text. The targets skip a
@@ -36,56 +38,192 @@ fn corpus(target: &str) -> Vec<String> {
         .collect()
 }
 
+/// Runs `replay` on a stack for documents that nest as deep as the reader allows.
+fn on_a_deep_document_stack<T: Send + 'static>(replay: impl FnOnce() -> T + Send + 'static) -> T {
+    std::thread::Builder::new()
+        .stack_size(docdefs::yaml::DEEP_DOCUMENT_STACK)
+        .spawn(replay)
+        .expect("spawn")
+        .join()
+        .expect("no panic")
+}
+
 // Each test counts the seeds that parse: over an empty directory, or one of
 // nothing but garbage, it would otherwise pass without running anything.
 
+/// Checks every seed of `target` under many sets of limits, a target under one.
+/// Panics unless each of `limits` refused a seed and some were read under limits
+/// drawn for them.
+fn under_drawn_limits(target: &'static str, check: fn(&str, u64) -> Outcome, limits: &[Limit]) {
+    let outcomes = on_a_deep_document_stack(move || {
+        corpus(target)
+            .iter()
+            // Such a seed takes long to read, and has a test of its own below.
+            .filter(|text| !replays_too_much(text))
+            .flat_map(|text| (0..200).map(|round| check(text, round)))
+            .collect::<Vec<Outcome>>()
+    });
+    assert!(outcomes.contains(&Outcome::Read), "{target}");
+    for limit in limits {
+        assert!(
+            outcomes.contains(&Outcome::Over(*limit)),
+            "{target}: {limit:?}"
+        );
+    }
+}
+
 #[test]
 fn every_params_seed_parses_or_is_refused() {
-    let read: Vec<_> = corpus("params")
+    let read = corpus("params")
         .iter()
-        .filter_map(|text| parse_params(text).ok())
-        .collect();
-    for value in &read {
-        let _ = resolve_path(value, "a.b.c");
-    }
-    assert!(read.len() >= 5, "{} params seeds parse", read.len());
+        .filter(|text| parse_params(text).is_ok())
+        .count();
+    assert!(read >= 5, "{read} params seeds parse");
+    under_drawn_limits(
+        "params",
+        params::check,
+        &[
+            Limit::InputBytes,
+            Limit::Depth,
+            Limit::Nodes,
+            Limit::AliasEvents,
+            Limit::TextBytes,
+            Limit::AnchoredValues,
+        ],
+    );
 }
 
 #[test]
 fn every_definitions_seed_parses_or_is_refused() {
-    let read: Vec<_> = corpus("definitions")
+    let read = corpus("definitions")
         .iter()
-        .filter_map(|text| parse_definitions(text).ok())
-        .collect();
-    for defs in &read {
-        limits_hold(&defs.properties, None);
-        check_definitions(defs, &mut |_| ());
-        let _ = check_params_within(defs, &serde_json::json!({}), 10, &mut |_| ());
-    }
-    assert!(read.len() >= 2, "{} definitions seeds parse", read.len());
+        .filter(|text| parse_definitions(text).is_ok())
+        .count();
+    assert!(read >= 2, "{read} definitions seeds parse");
+    under_drawn_limits(
+        "definitions",
+        definitions::check,
+        &[
+            Limit::InputBytes,
+            Limit::Depth,
+            Limit::Nodes,
+            Limit::SchemaDepth,
+            Limit::SchemaNodes,
+            Limit::EnumValues,
+            Limit::DisplayFormats,
+            Limit::KeyPath,
+        ],
+    );
 }
 
-/// Every key path of definitions that were read holds at most 1,000
-/// characters, spelled as a finding's key: names joined with `.`, `items`
-/// left out. Every field lists at most 256 `displayFormats`.
-fn limits_hold(properties: &BTreeMap<String, Schema>, above: Option<usize>) {
-    for (name, mut schema) in properties {
-        let length = above.map_or(0, |length| length + 1) + name.chars().count();
-        assert!(length <= 1000, "a key path of {length} characters");
-        loop {
-            let formats = schema.display_formats.len();
-            assert!(formats <= 256, "{formats} display formats");
-            limits_hold(&schema.properties, Some(length));
-            let Some(items) = &schema.items else { break };
-            schema = items;
-        }
+/// Whether a seed of `target` that `is_over` a default limit is read under limits
+/// drawn for it: those go above the default ones too.
+fn read_when_raised(
+    target: &'static str,
+    is_over: fn(&str) -> bool,
+    check: fn(&str, u64) -> Outcome,
+) -> bool {
+    on_a_deep_document_stack(move || {
+        corpus(target)
+            .iter()
+            .filter(|text| is_over(text))
+            .any(|text| (0..200).any(|round| check(text, round) == Outcome::Read))
+    })
+}
+
+#[test]
+fn a_definitions_seed_past_a_default_limit_is_read_under_a_raised_one() {
+    let is_over = |text: &str| {
+        matches!(
+            parse_definitions(text),
+            Err(Error::OverLimit {
+                limit: Limit::SchemaDepth,
+                ..
+            })
+        )
+    };
+    assert!(read_when_raised("definitions", is_over, definitions::check));
+}
+
+#[test]
+fn a_params_seed_past_the_default_alias_events_is_read_under_a_raised_limit() {
+    assert!(read_when_raised("params", replays_too_much, params::check));
+}
+
+/// Whether the aliases of `text` replay more events than the default limit.
+fn replays_too_much(text: &str) -> bool {
+    matches!(
+        parse_params(text),
+        Err(Error::OverLimit {
+            limit: Limit::AliasEvents,
+            ..
+        })
+    )
+}
+
+// A refusal of a document that is inside the limit it names breaks the property.
+
+#[test]
+fn a_document_is_over_a_limit_only_past_its_number() {
+    // Two keys, two collections and three numbers, on two levels.
+    let text = "{\"a\": [1, 2], \"b\": 3}";
+    let held = Held::of(&parse_params(text).expect("params"));
+    let over = |limit, most| {
+        let limits = Limits::default()
+            .with_input_bytes(most)
+            .with_nodes(most)
+            .with_depth(most.min(120))
+            .expect("at most 120");
+        is_over(&limits, limit, text, &held)
+    };
+    for (limit, holds) in [
+        (Limit::InputBytes, text.len()),
+        (Limit::Nodes, 7),
+        (Limit::Depth, 2),
+    ] {
+        assert_eq!(over(limit, holds - 1), Some(true), "{limit:?}");
+        assert_eq!(over(limit, holds), Some(false), "{limit:?}");
     }
+    assert_eq!(over(Limit::TextBytes, 0), None);
+}
+
+#[test]
+fn a_schema_is_over_a_limit_only_past_its_number() {
+    let text = "type: object\nproperties:\n  ab:\n    type: array\n    items: { type: string, \
+                enum: [a, b, c], displayFormats: [{ id: a }, { id: b }, { id: c }, { id: d }] }\n  \
+                cdefg: { type: string }\n";
+    let over = |limit, most| {
+        let limits = SchemaLimits::default()
+            .with_depth(most)
+            .expect("at most 64")
+            .with_nodes(most)
+            .with_enum_values(most)
+            .with_display_formats(most)
+            .with_key_path(most);
+        definitions::is_over_schema(&limits, limit, text)
+    };
+    for (limit, holds) in [
+        (Limit::SchemaDepth, 2),
+        (Limit::SchemaNodes, 3),
+        (Limit::EnumValues, 3),
+        (Limit::DisplayFormats, 4),
+        (Limit::KeyPath, 5),
+    ] {
+        assert_eq!(over(limit, holds - 1), Some(true), "{limit:?}");
+        assert_eq!(over(limit, holds), Some(false), "{limit:?}");
+    }
+    assert_eq!(over(Limit::Nodes, 0), None);
 }
 
 /// A seed is a schema, a line `---`, and the params to check against it.
 #[test]
 #[allow(deprecated)]
 fn every_check_seed_is_checked_or_refused() {
+    on_a_deep_document_stack(check_seeds);
+}
+
+#[allow(deprecated)]
+fn check_seeds() {
     let mut read = 0;
     let mut kinds = std::collections::HashSet::new();
     for text in corpus("check") {
@@ -115,6 +253,10 @@ fn every_check_seed_is_checked_or_refused() {
 
 #[test]
 fn every_yaml_seed_comes_back_whole_or_is_refused() {
+    on_a_deep_document_stack(yaml_seeds);
+}
+
+fn yaml_seeds() {
     let mut whole = 0;
     let mut refused = 0;
     for text in corpus("yaml") {

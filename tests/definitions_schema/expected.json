@@ -78,14 +78,14 @@
           ]
         },
         "displayFormats": {
-          "description": "Declared display variants (the GUI format selector), capped at\n[`MAX_DISPLAY_FORMATS`].",
+          "description": "Declared display variants (the GUI format selector): at most\n[`MAX_DISPLAY_FORMATS`] unless the reader is given another limit.",
           "items": {
             "$ref": "#/$defs/FormatVariant"
           },
           "type": "array"
         },
         "enum": {
-          "description": "Declared value set (JSON Schema `enum`), capped at\n[`MAX_ENUM_VALUES`]. Each entry is a bare value or a\n[`LabeledEnumValue`] carrying that value's display label.",
+          "description": "Declared value set (JSON Schema `enum`): at most\n[`MAX_ENUM_VALUES`] values unless the reader is given another\nlimit. Each entry is a bare value or a [`LabeledEnumValue`]\ncarrying that value's display label.",
           "items": {
             "$ref": "#/$defs/EnumEntry"
           },

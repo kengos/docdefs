@@ -75,27 +75,109 @@ properties:
 Both files may come from someone you do not trust. Before a document is
 turned into a type, the reader refuses:
 
-- more than 16 MiB of input,
-- nesting deeper than 120 levels, and aliases that expand past fixed limits,
-- more than 4,000,000 keys, values, lists and mappings, aliases expanded,
-- more than 200,000 values under anchors (`&name`), used or not,
-- more than 16 MiB of text in all, aliases expanded, and more than 16 MiB
-  of it copied for the anchors,
+- a document over one of the [limits](#limits): its size, its depth, its aliases
+  and what it holds in all,
 - a key that appears twice, or that is not a string,
 - NaN, infinite numbers and numbers too large for a 64-bit float,
 - local YAML tags (`!name`).
 
-Definitions have limits of their own: 16 levels, 4,096 schema nodes, 256
-values in one `enum`, 256 formats in one `displayFormats` and 1,000 characters in
-a key path (`order.lines.name`: the names joined with `.`; the `items` of an
-array adds nothing). A quotation of the input inside an error is cut to a fixed
-length and holds no control or bidirectional characters.
+A quotation of the input inside an error is cut to a fixed length and holds no
+control or bidirectional characters.
 
-Reading takes many times the input's size in memory. If memory is tight,
-refuse input well below 16 MiB before calling this crate.
+## Limits
+
+`parse_params` and `parse_definitions` read under the default limits.
+`parse_params_with` and `parse_definitions_with` read under the ones you set, and
+so do `yaml::parse_with` and `yaml::from_str_with`.
+
+| Limit on a document (`yaml::Limits`) | Default | Can be |
+| --- | --- | --- |
+| `input_bytes`: the size of the input | 16 MiB | any number |
+| `depth`: how many lists and mappings deep it nests | 120 | up to 120 |
+| `nodes`: its keys, values, lists and mappings, aliases expanded | 4,000,000 | any number |
+| `alias_events`: what its aliases (`*name`) repeat, a value, a key, and the start and the end of a list or a mapping being one each | 100,000 | any number |
+
+| Limit on definitions (`SchemaLimits`) | Default | Can be |
+| --- | --- | --- |
+| `depth`: how many `properties` and `items` deep a schema nests | 16 | up to 64 |
+| `nodes`: its fields and `items` in all | 4,096 | any number |
+| `enum_values`: the values of one `enum` | 256 | any number |
+| `display_formats`: the formats of one `displayFormats` | 256 | any number |
+| `key_path`: the characters of a key path (`order.lines.name`: the names joined with `.`; the `items` of an array adds nothing) | 1,000 | any number |
+
+One key written as `key: value` is at most 1,024 characters whatever the limits,
+its quotes included: the YAML reader refuses a longer one as not well-formed
+(`Error::Syntax`). A longer key path is made of several keys.
+
+Build the limits once, when the program starts, and read every document with
+them. Every limit can be raised but two, the depth of a document (at most 120) and
+the depth of a schema (at most 64), because deeper ones can overflow the stack
+rather than give an error. Setting one past that is a `LimitError`, not the `Error`
+of a document:
+
+```rust
+use docdefs::{Error, Limit, SchemaLimits, parse_definitions_with, parse_params_with, yaml};
+
+struct Reader {
+    document: yaml::Limits,
+    schema: SchemaLimits,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // When the program starts, from its own configuration.
+    let reader = Reader {
+        document: yaml::Limits::default()
+            .with_input_bytes(1024 * 1024)
+            .with_depth(32)?,
+        schema: SchemaLimits::default().with_enum_values(1_000),
+    };
+
+    // For each document.
+    let definitions = "type: object\nproperties:\n  code: { type: string }\n";
+    parse_definitions_with(definitions, &reader.document, &reader.schema)?;
+    let long = format!("code: {}", "x".repeat(1024 * 1024));
+    match parse_params_with(&long, &reader.document) {
+        Err(Error::OverLimit { limit, most, .. }) => {
+            assert_eq!(limit.setting(), Limit::InputBytes);
+            assert_eq!(most, 1024 * 1024);
+        }
+        other => panic!("{other:?}"),
+    }
+    Ok(())
+}
+```
+
+The crate reads no environment variable and holds no setting for the whole
+program: a limit is what you pass.
+
+Three more limits follow from these. The text of a document and the text copied
+for its anchors (`&name`) may each be as many bytes as `input_bytes`, and the
+values under its anchors, used or not, twice as many as `alias_events`.
+
+- Text is the keys and the values, and some of it counts for more bytes than are
+  written: an alias for the text it stands for, a standard tag for its full name
+  (`!!int` is `tag:yaml.org,2002:int`, 21 bytes), and the escapes `\L` and `\P`
+  for three bytes each. So a document inside `input_bytes` can still be refused,
+  for its text.
+- The error of a document over a limit names it (`limit`), and `limit.setting()`
+  is the one to raise for it: `Limit::InputBytes` for `Limit::TextBytes`.
+
+Reading takes many times the input's size in memory. The defaults bound that and
+the time a read takes. Above them, bounding both is up to you: raise a limit only
+for documents you trust, or where the time and the memory of a read are limited
+in another way.
+
+The reader keeps every value under an anchor, used or not, up to twice
+`alias_events` of them, whatever the size of the input and whatever `nodes` is. So
+`alias_events` bounds memory as well as time: if memory is tight, lower
+`input_bytes`, `nodes` and `alias_events`. Raising `enum_values` makes a check of
+params take longer: as many comparisons as the params have values, times the
+entries of an `enum`.
 
 A document near the depth limit needs up to 4 MiB of stack in a debug build
-(`yaml::DEEP_DOCUMENT_STACK`).
+(`yaml::DEEP_DOCUMENT_STACK`), and so does a schema near the most its depth can
+be. On a smaller stack lower the `depth` of
+both.
 
 ## Features
 

@@ -35,9 +35,10 @@ pub struct Schema {
     /// Designer/AI sample value (OpenAPI `example`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub example: Option<serde_json::Value>,
-    /// Declared value set (JSON Schema `enum`), capped at
-    /// [`MAX_ENUM_VALUES`]. Each entry is a bare value or a
-    /// [`LabeledEnumValue`] carrying that value's display label.
+    /// Declared value set (JSON Schema `enum`): at most
+    /// [`MAX_ENUM_VALUES`] values unless the reader is given another
+    /// limit. Each entry is a bare value or a [`LabeledEnumValue`]
+    /// carrying that value's display label.
     #[serde(
         rename = "enum",
         default,
@@ -91,8 +92,8 @@ pub struct Schema {
     /// picks nothing) — distinct from the data-semantic `format`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_format: Option<String>,
-    /// Declared display variants (the GUI format selector), capped at
-    /// [`MAX_DISPLAY_FORMATS`].
+    /// Declared display variants (the GUI format selector): at most
+    /// [`MAX_DISPLAY_FORMATS`] unless the reader is given another limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub display_formats: Vec<FormatVariant>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

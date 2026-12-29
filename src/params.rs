@@ -2,15 +2,39 @@
 
 use crate::error::Error;
 use crate::read;
-use crate::yaml::Value as Node;
+use crate::yaml::{Limits, Value as Node};
 use serde_json::Value;
 
 /// Parses params from JSON or YAML into a JSON value tree, through the YAML
 /// door ([`crate::yaml`]; YAML is a superset of JSON). Non-finite numbers
 /// are refused there: `serde_json` would silently turn them into `null`,
 /// hiding data problems from the checks.
+///
+/// It reads under the default [`Limits`]; [`parse_params_with`] takes others.
 pub fn parse_params(input: &str) -> Result<Value, Error> {
-    Ok(json(read::document(input, "params")?.into_tree()))
+    parse_params_with(input, &Limits::default())
+}
+
+/// [`parse_params`] under `limits`.
+///
+/// ```
+/// use docdefs::yaml::Limits;
+/// use docdefs::{Error, Limit, parse_params_with};
+///
+/// let limits = Limits::default().with_input_bytes(8);
+/// assert_eq!(parse_params_with("{\"a\": 1}", &limits)?["a"], 1);
+/// match parse_params_with("{\"a\": 12}", &limits) {
+///     Err(Error::OverLimit { limit, most, given, .. }) => {
+///         assert_eq!((limit, most, given), (Limit::InputBytes, 8, Some(9)));
+///     }
+///     other => panic!("{other:?}"),
+/// }
+/// # Ok::<(), Error>(())
+/// ```
+pub fn parse_params_with(input: &str, limits: &Limits) -> Result<Value, Error> {
+    Ok(json(
+        read::document_with(input, "params", limits)?.into_tree(),
+    ))
 }
 
 /// The tree as JSON. Of two entries with one key the later one stays, and a

@@ -13,7 +13,10 @@
 //! mismatch the test prints the whole actual record, which replaces the file
 //! as it stands, and the review reads the file's diff.
 
-use docdefs::{Error, parse_definitions, parse_params};
+use docdefs::{
+    Error, SchemaLimits, parse_definitions, parse_definitions_with, parse_params,
+    parse_params_with, yaml,
+};
 use std::path::{Path, PathBuf};
 
 fn suite_dir() -> PathBuf {
@@ -109,25 +112,45 @@ fn record(name: &str, result: &Result<Option<String>, Error>) -> String {
     format!("## {name}\n{body}\n")
 }
 
-#[test]
-fn every_case_reports_the_recorded_position() {
+/// Runs `read` on every case, on a stack for the ones that nest as deep as the
+/// YAML door allows.
+fn over_the_cases<T: Send + 'static>(read: impl Fn(&str, &str) -> T + Send + 'static) -> Vec<T> {
     let cases = cases();
     // An empty directory would compare an empty record against an empty
     // file and pass; the committed set is larger than this.
     assert!(cases.len() >= 18, "the committed cases are missing");
-    // Some cases nest as deep as the YAML door allows.
-    let actual: String = std::thread::Builder::new()
-        .stack_size(docdefs::yaml::DEEP_DOCUMENT_STACK)
-        .spawn(move || {
-            cases
-                .iter()
-                .map(|(name, text)| record(name, &parse(name, text)))
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
+    std::thread::Builder::new()
+        .stack_size(yaml::DEEP_DOCUMENT_STACK)
+        .spawn(move || cases.iter().map(|(name, text)| read(name, text)).collect())
         .expect("spawn")
         .join()
-        .expect("no panic");
+        .expect("no panic")
+}
+
+/// Whether the functions that take limits give, under the default ones, what the
+/// ones without give: the whole of what was read, or the whole error.
+#[test]
+fn the_default_limits_read_every_case_as_no_limits_given_do() {
+    over_the_cases(|name, text| {
+        let (document, schema) = (yaml::Limits::default(), SchemaLimits::default());
+        let (with, without) = if name.starts_with("definitions-") {
+            (
+                format!("{:?}", parse_definitions_with(text, &document, &schema)),
+                format!("{:?}", parse_definitions(text)),
+            )
+        } else {
+            (
+                format!("{:?}", parse_params_with(text, &document)),
+                format!("{:?}", parse_params(text)),
+            )
+        };
+        assert_eq!(with, without, "{name}");
+    });
+}
+
+#[test]
+fn every_case_reports_the_recorded_position() {
+    let actual = over_the_cases(|name, text| record(name, &parse(name, text))).join("\n");
     let expected =
         std::fs::read_to_string(suite_dir().join("expected.txt")).expect("the expected record");
     assert!(

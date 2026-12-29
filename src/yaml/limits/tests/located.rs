@@ -6,14 +6,14 @@ use super::{Chain, of_alias_events, of_depth, of_input_bytes, of_nodes};
 use crate::Limit;
 use crate::yaml::limits::Limits;
 use crate::yaml::parser::{Read, Refusal, read};
-use crate::yaml::{Document, Over, YamlError, from_str, parse, parse_within};
+use crate::yaml::{Document, Over, YamlError, from_str, parse, parse_with};
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
 use std::collections::BTreeMap;
 
 /// The line for `input`, whose tree is refused under `limits`.
 fn tree_line(input: &str, limits: Limits) -> String {
-    parse_within(input, &limits)
+    parse_with(input, &limits)
         .map(|_| ())
         .expect_err("over the limit")
         .located_message()

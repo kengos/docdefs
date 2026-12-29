@@ -21,12 +21,13 @@
 //!   [`Limits::anchored_text_bytes`]), its text ([`Limits::text_bytes`]) and
 //!   its nodes ([`Limits::nodes`]). `refusal/breach.rs` names and words the
 //!   limit;
-//! - the parser's other budgets sit at or above what a document inside
-//!   [`MAX_INPUT_BYTES`] can hold, so they never refuse a document the door's
-//!   checks would read. One exception: in a typed read the parser counts a
-//!   newtype struct as a level of nesting.
+//! - the parser's counts of events, aliases and anchors have no limit: the size
+//!   of the input, the nodes and the replayed events bound them. A limit that
+//!   followed the size of the input would refuse a small document, which can
+//!   have more events than bytes;
+//! - in a typed read the parser counts a newtype struct as a level of nesting,
+//!   so its depth can refuse a document the door's own would read.
 
-use super::MAX_INPUT_BYTES;
 use super::limits::Limits;
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy, NonFiniteFloatPolicy, Options};
 
@@ -41,10 +42,10 @@ pub(super) fn options(which: Read, limits: &Limits) -> Options {
     serde_saphyr::options! {
         budget: serde_saphyr::budget! {
             max_depth: limits.parser_depth(),
-            max_events: MAX_INPUT_BYTES,
+            max_events: usize::MAX,
             max_nodes: limits.nodes(),
-            max_aliases: MAX_INPUT_BYTES,
-            max_anchors: MAX_INPUT_BYTES,
+            max_aliases: usize::MAX,
+            max_anchors: usize::MAX,
             max_recorded_anchor_events: limits.anchored_values(),
             max_recorded_anchor_bytes: limits.anchored_text_bytes(),
             max_total_scalar_bytes: limits.text_bytes(),
