@@ -225,6 +225,18 @@ fn a_nan_the_tree_reads_as_a_string_is_no_number() {
 }
 
 #[test]
+fn a_nan_message_names_the_number_and_not_the_path() {
+    let err = from_str::<Vec<f64>>("- 1\n- +.nan\n").expect_err("refused");
+    assert!(err.message.starts_with("the number `"), "{err:?}");
+    assert!(
+        err.message
+            .ends_with("` is not finite; NaN and infinity are not allowed"),
+        "{err:?}"
+    );
+    assert_eq!(err.fault, None);
+}
+
+#[test]
 fn a_quoted_number_or_boolean_is_a_string() {
     assert!(from_str::<u64>("\"10\"\n").is_err());
     assert!(from_str::<f64>("'1.5'\n").is_err());
