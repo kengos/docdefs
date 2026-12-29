@@ -20,7 +20,6 @@ fn nested(depth: usize) -> String {
 }
 
 #[test]
-#[allow(deprecated)] // `check_params`
 fn depth_at_the_cap_parses_and_its_params_are_checked() {
     // The cap's admitted maximum must WORK downstream, not just parse: a
     // params tree mirroring the at-cap schema with a type violation at the
@@ -30,8 +29,7 @@ fn depth_at_the_cap_parses_and_its_params_are_checked() {
     for level in (0..MAX_SCHEMA_DEPTH - 1).rev() {
         value = serde_json::json!({ (format!("n{level}")): value });
     }
-    let mut found = Vec::new();
-    crate::check_params(&defs, &value, &mut |finding| found.push(finding));
+    let found = crate::check_params(&defs, &value, usize::MAX).reported;
     let key = (0..15)
         .map(|level| format!("n{level}"))
         .chain(std::iter::once("leaf".to_string()))

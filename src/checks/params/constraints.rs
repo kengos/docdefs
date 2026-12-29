@@ -14,7 +14,7 @@ pub(super) fn check_constraints(
     trail: &Trail<'_>,
     schema: &Schema,
     value: &Value,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     match schema.schema_type {
         SchemaType::Object => {
@@ -72,7 +72,7 @@ fn check_length(
     counted: Counted,
     count: u64,
     schema: &Schema,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     let (min, max) = match counted {
         Counted::Characters => (schema.min_length, schema.max_length),
@@ -94,7 +94,7 @@ fn check_length(
     }
 }
 
-fn check_range(trail: &Trail<'_>, value: Option<f64>, schema: &Schema, tally: &mut Tally<'_>) {
+fn check_range(trail: &Trail<'_>, value: Option<f64>, schema: &Schema, tally: &mut Tally) {
     let Some(value) = value else { return };
     let violation = match (schema.minimum, schema.maximum) {
         (Some(min), _) if value < min => Some((Bound::Minimum, min)),
@@ -115,7 +115,7 @@ fn check_range(trail: &Trail<'_>, value: Option<f64>, schema: &Schema, tally: &m
 /// entry's VALUE (an entry's display label is presentation and never
 /// participates). The expected list is never echoed — only the key names
 /// the field.
-fn check_enum(trail: &Trail<'_>, schema: &Schema, value: &Value, tally: &mut Tally<'_>) {
+fn check_enum(trail: &Trail<'_>, schema: &Schema, value: &Value, tally: &mut Tally) {
     if let Some(values) = &schema.enum_values
         && !values.iter().any(|entry| entry.value() == value)
     {
@@ -125,8 +125,8 @@ fn check_enum(trail: &Trail<'_>, schema: &Schema, value: &Value, tally: &mut Tal
     }
 }
 
-/// The JSON type word for a mismatch message; values are never echoed.
-fn json_type(value: &Value) -> &'static str {
+/// The JSON type word for a value of the wrong type; values are never echoed.
+pub(super) fn json_type(value: &Value) -> &'static str {
     match value {
         Value::Null => "null",
         Value::Bool(_) => "boolean",
@@ -137,7 +137,7 @@ fn json_type(value: &Value) -> &'static str {
     }
 }
 
-fn mismatch(trail: &Trail<'_>, expected: SchemaType, value: &Value, tally: &mut Tally<'_>) {
+fn mismatch(trail: &Trail<'_>, expected: SchemaType, value: &Value, tally: &mut Tally) {
     tally.add(|| Finding::TypeMismatch {
         key: finding_key(trail),
         expected,

@@ -3,9 +3,9 @@
 //!
 //! - [`parse_definitions`] and [`parse_params`] read the two documents, from
 //!   YAML or JSON.
-//! - [`check_definitions`] and [`check_params_within`] report what is wrong with a
-//!   schema, or with params against it, as typed [`Finding`]s. They word
-//!   nothing: how a finding is shown is the caller's.
+//! - [`check_definitions`] and [`check_params`] return what is wrong with a
+//!   schema, or with params against it, as typed [`Findings`]. They word
+//!   nothing: how a [`Finding`] is shown is the caller's.
 //! - [`yaml`] is the reader underneath: YAML (and JSON) from an untrusted
 //!   source, bounded in size, depth, alias expansion and what it holds in
 //!   all.
@@ -17,19 +17,18 @@
 //!   through it.
 //!
 //! ```
-//! use docdefs::{Finding, check_params_within, parse_definitions, parse_params};
+//! use docdefs::{Finding, check_params, parse_definitions, parse_params};
 //!
 //! let defs = parse_definitions(
 //!     "type: object\nrequired: [code]\nproperties:\n  code: { type: string }\n",
 //! )?;
 //! let params = parse_params(r#"{ "cod": "A-1" }"#)?;
 //!
-//! let mut found = Vec::new();
 //! // At most 100 findings; the rest are counted.
-//! let checked = check_params_within(&defs, &params, 100, &mut |finding| found.push(finding));
-//! assert_eq!(checked.unreported, 0);
+//! let findings = check_params(&defs, &params, 100);
+//! assert_eq!(findings.unreported, 0);
 //! assert_eq!(
-//!     found,
+//!     findings.reported,
 //!     [
 //!         Finding::MissingRequired { key: "code".into() },
 //!         Finding::UnknownKey { key: "cod".into() },
@@ -54,11 +53,8 @@ mod read;
 mod schema;
 pub mod yaml;
 
-#[allow(deprecated)]
-pub use checks::check_params;
 pub use checks::{
-    Bound, Checked, Counted, Finding, MAX_FINDING_KEY, Report, check_definitions,
-    check_params_within,
+    Bound, Counted, Finding, Findings, MAX_FINDING_KEY, check_definitions, check_params,
 };
 pub use definitions::{
     Definitions, EnumEntry, FieldType, FormatVariant, LabeledEnumValue, MAX_DISPLAY_FORMATS,

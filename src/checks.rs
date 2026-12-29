@@ -1,10 +1,9 @@
 //! The checks of a definitions schema and of params against it.
 //!
-//! Each check reports what it found as a [`Finding`], and the caller decides
-//! how to say it. A finding goes to the caller as it is made rather than into
-//! a list, so a hostile params document that breaks the schema at every key is
-//! not held in memory twice. The check of params reports up to a number of
-//! findings and counts the rest.
+//! Each check returns [`Findings`], and the caller decides how to say them. It
+//! reports up to the number of findings the caller gives and only counts the
+//! rest, so what a check holds in memory is set by that number and not by a
+//! hostile params document that breaks the schema at every key.
 
 mod definitions;
 mod finding;
@@ -17,10 +16,5 @@ mod tests;
 pub use definitions::check_definitions;
 pub use finding::{Bound, Counted, Finding};
 pub use key::MAX_FINDING_KEY;
-#[allow(deprecated)]
 pub use params::check_params;
-pub use params::check_params_within;
-pub use tally::Checked;
-
-/// Receives each finding, in the order the checks make them.
-pub type Report<'a> = &'a mut dyn FnMut(Finding);
+pub use tally::Findings;

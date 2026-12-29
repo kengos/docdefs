@@ -1,8 +1,9 @@
 //! The check of a definitions schema on its own: declarations that have no
 //! effect.
 
+use super::Finding;
 use super::key::finding_key;
-use super::{Finding, Report};
+use super::tally::{Findings, Tally};
 use crate::definitions::{Definitions, FieldType, Schema};
 use crate::yaml::trail::Trail;
 
@@ -11,19 +12,36 @@ use crate::yaml::trail::Trail;
 /// to (`format: currency` on a string, …), and one per leaf whose `enum`
 /// labels its field type cannot show. Unknown format values are generation
 /// hints and stay silent.
-pub fn check_definitions(defs: &Definitions, report: Report<'_>) {
+///
+/// The first `keep` problems are in [`Findings::reported`], and the rest are
+/// counted in [`Findings::unreported`].
+///
+/// ```
+/// use docdefs::{check_definitions, parse_definitions};
+///
+/// let defs = parse_definitions(
+///     "type: object\nproperties:\n  total: { type: string, format: currency }\n",
+/// )?;
+/// let findings = check_definitions(&defs, 100);
+/// assert_eq!(findings.reported.len(), 1);
+/// assert_eq!(findings.unreported, 0);
+/// # Ok::<(), docdefs::Error>(())
+/// ```
+pub fn check_definitions(defs: &Definitions, keep: usize) -> Findings {
     let mut trail = Trail::default();
+    let mut tally = Tally::new(keep);
     for (name, schema) in &defs.properties {
         trail.push_key(name);
-        definitions_node(&mut trail, schema, report);
+        definitions_node(&mut trail, schema, &mut tally);
         trail.pop();
     }
+    tally.finish()
 }
 
-fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Report<'_>) {
+fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, tally: &mut Tally) {
     let (field_type, ignored) = schema.mapped();
     if ignored {
-        report(Finding::FormatIgnored {
+        tally.add(|| Finding::FormatIgnored {
             key: finding_key(trail),
             format: schema.format.clone().unwrap_or_default(),
             schema_type: schema.schema_type,
@@ -40,17 +58,17 @@ fn definitions_node<'a>(trail: &mut Trail<'a>, schema: &'a Schema, report: Repor
         .iter()
         .any(|entry| entry.label().is_some());
     if labeled && field_type != FieldType::String {
-        report(Finding::EnumLabelsIgnored {
+        tally.add(|| Finding::EnumLabelsIgnored {
             key: finding_key(trail),
             field_type,
         });
     }
     for (name, child) in &schema.properties {
         trail.push_key(name);
-        definitions_node(trail, child, report);
+        definitions_node(trail, child, tally);
         trail.pop();
     }
     if let Some(items) = &schema.items {
-        definitions_node(trail, items, report);
+        definitions_node(trail, items, tally);
     }
 }

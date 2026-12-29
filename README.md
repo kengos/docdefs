@@ -21,7 +21,7 @@ docdefs = "0.1.2"
 ```
 
 ```rust
-use docdefs::{check_params_within, parse_definitions, parse_params};
+use docdefs::{check_params, parse_definitions, parse_params};
 
 fn main() -> Result<(), docdefs::Error> {
     let definitions = parse_definitions(
@@ -39,14 +39,13 @@ properties:
     )?;
 
     let params = parse_params(r#"{ "order": { "total": -1 } }"#)?;
-    let mut findings = Vec::new();
     // At most 100 findings; the rest are counted.
-    let checked =
-        check_params_within(&definitions, &params, 100, &mut |finding| findings.push(finding));
+    let findings = check_params(&definitions, &params, 100);
 
     // `order.code` is missing, and `order.total` is below its minimum.
-    assert_eq!(findings.len(), 2);
-    assert_eq!(checked.unreported, 0);
+    assert!(!findings.is_empty());
+    assert_eq!(findings.reported.len(), 2);
+    assert_eq!(findings.unreported, 0);
     Ok(())
 }
 ```
@@ -57,11 +56,16 @@ properties:
   something in it breaks a rule (`reason` names the rule).
 - A document that can be read but does not fit is reported as `Finding`s,
   which are data: your program decides which are errors and how to word them.
-- `check_params_within` reports the first findings, up to the number you give,
-  and counts the others in `Checked::unreported`.
-- It reports nothing, and counts nothing, when the outermost value of the params
-  is not an object (a list, a string, or the `null` of an empty document). Check
-  for one if you need it.
+- `check_params` and `check_definitions` return `Findings`: the first ones, up to
+  the number you give, in `reported`, and the count of the others in
+  `unreported`. `is_empty` says whether there is no problem at all. The number is
+  the most findings the result holds, each with a key of up to 1,000 characters:
+  for params you do not trust, give the number you would show, not `usize::MAX`.
+- Params whose outermost value is not an object (a list, a string, a number or a boolean) are one
+  finding, `RootNotObject`. The `null` of an empty document is checked as an empty
+  object, so each required key is missing.
+- `code()` is the fixed name of a finding (`missing_required`) and `key()` is where
+  it is, for a log, another language, or a finding your program does not know.
 - The `key` of a `Finding` is built from the input's own keys, unsanitized.
   Sanitize it before you show or log it, for example with `Echo`. A key of more
   than 1,000 characters is cut to its first 1,000, followed by `…`.
@@ -187,9 +191,10 @@ both.
 ## Versions
 
 Before 1.0, a minor version (0.2.0) may hold breaking changes and a patch
-version does not. A new `Error` or `Finding` variant counts as breaking, so a
-`match` over every variant is safe. A new `Limit` or `Reason` does not, nor does
-a more exact `Reason` for what was `Reason::Shape`. `docdefs::internal` is not part of the API:
+version does not. A new `Error` variant counts as breaking, so a `match` over
+every variant is safe. A new `Finding`, `Limit` or `Reason` does not, nor does
+a more exact `Reason` for what was `Reason::Shape`: a `match` over one of these
+three needs a `_` arm. `docdefs::internal` is not part of the API:
 it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Releasing

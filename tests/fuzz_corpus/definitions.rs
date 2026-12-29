@@ -6,7 +6,7 @@
 use crate::limits::{self, Draw, Outcome, assert_same, document, is_over, is_raised, most};
 use docdefs::yaml::Limits;
 use docdefs::{
-    Definitions, Error, Limit, Schema, SchemaLimits, check_definitions, check_params_within,
+    Definitions, Error, Limit, Schema, SchemaLimits, check_definitions, check_params,
     parse_definitions, parse_definitions_with, parse_params,
 };
 use std::collections::BTreeMap;
@@ -140,8 +140,8 @@ pub fn is_over_schema(limits: &SchemaLimits, limit: Limit, text: &str) -> Option
 
 /// The checks that walk a schema.
 fn walk(defs: &Definitions) {
-    check_definitions(defs, &mut |_| ());
-    let _ = check_params_within(defs, &serde_json::json!({}), 10, &mut |_| ());
+    let _ = check_definitions(defs, 10);
+    let _ = check_params(defs, &serde_json::json!({}), 10);
 }
 
 /// What definitions hold, as the limits count it: the whole number of levels and

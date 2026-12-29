@@ -2,32 +2,39 @@
 //! next to the schema, with the required and the unknown keys. What one value
 //! must meet is in `constraints`.
 
+use super::Finding;
 use super::key::finding_key;
-use super::tally::{Checked, Tally};
-use super::{Finding, Report};
+use super::tally::{Findings, Tally};
 use crate::definitions::{Definitions, SchemaType};
 use crate::params::is_blank;
 use crate::yaml::trail::Trail;
-use constraints::check_constraints;
+use constraints::{check_constraints, json_type};
 use expected::{Expected, Fields, Required};
 use serde_json::{Map, Value};
 
 mod constraints;
 mod expected;
 
-/// Checks params against the definitions, and reports the first `keep`
-/// problems. The rest are counted in [`Checked::unreported`].
+/// Checks params against the definitions. The first `keep` problems are in
+/// [`Findings::reported`], and the rest are counted in
+/// [`Findings::unreported`].
+///
+/// `keep` is the most findings the result holds, each with a key of up to
+/// [`MAX_FINDING_KEY`](crate::MAX_FINDING_KEY) characters: for params you do not
+/// trust, give the number you would show, not `usize::MAX`.
 ///
 /// The walk descends only where the schema declares a matching object
 /// property, so a hostile params document cannot drive unbounded recursion: an
 /// unknown key is reported at its top and never entered. A key that `required`
 /// lists twice is one problem when it is missing.
 ///
-/// Params whose outermost value is not an object are not checked and count as
-/// no problem, so a caller that needs an object checks for one itself.
+/// Params whose outermost value is not an object are one problem,
+/// [`Finding::RootNotObject`], and nothing in them is checked. `null`, which an
+/// empty document reads as, is checked as an empty object: each required key is
+/// missing.
 ///
 /// ```
-/// use docdefs::{Finding, check_params_within, parse_definitions, parse_params};
+/// use docdefs::{Finding, check_params, parse_definitions, parse_params};
 ///
 /// let defs = parse_definitions(
 ///     r#"
@@ -40,41 +47,34 @@ mod expected;
 /// )?;
 /// let params = parse_params(r#"{ "c": 1 }"#)?;
 ///
-/// let mut found = Vec::new();
-/// let checked = check_params_within(&defs, &params, 1, &mut |finding| found.push(finding));
-/// assert_eq!(found, [Finding::MissingRequired { key: "a".into() }]);
-/// assert_eq!(checked.unreported, 2);
+/// let findings = check_params(&defs, &params, 1);
+/// assert_eq!(findings.reported, [Finding::MissingRequired { key: "a".into() }]);
+/// assert_eq!(findings.unreported, 2);
 /// # Ok::<(), docdefs::Error>(())
 /// ```
-pub fn check_params_within(
-    defs: &Definitions,
-    params: &Value,
-    keep: usize,
-    report: Report<'_>,
-) -> Checked {
-    let mut tally = Tally::new(keep, report);
-    if let Some(object) = params.as_object() {
-        let fields = Fields::of_root(defs);
-        check_object(&mut Trail::default(), &fields, object, &mut tally);
-    }
+pub fn check_params(defs: &Definitions, params: &Value, keep: usize) -> Findings {
+    let mut tally = Tally::new(keep);
+    let nothing = Map::new();
+    let root = match params {
+        Value::Object(object) => object,
+        Value::Null => &nothing,
+        other => {
+            tally.add(|| Finding::RootNotObject {
+                actual: json_type(other),
+            });
+            return tally.finish();
+        }
+    };
+    let fields = Fields::of_root(defs);
+    check_object(&mut Trail::default(), &fields, root, &mut tally);
     tally.finish()
-}
-
-/// Checks params against the definitions as [`check_params_within`] does, and
-/// reports every problem, however many there are.
-#[deprecated(
-    since = "0.1.2",
-    note = "use `check_params_within`, which limits how many findings it reports"
-)]
-pub fn check_params(defs: &Definitions, params: &Value, report: Report<'_>) {
-    let _ = check_params_within(defs, params, usize::MAX, report);
 }
 
 fn check_object<'a>(
     trail: &mut Trail<'a>,
     fields: &Fields<'a>,
     object: &'a Map<String, Value>,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     check_required(trail, &fields.required, object, tally);
     for (key, value) in object {
@@ -95,7 +95,7 @@ fn check_required<'a>(
     trail: &mut Trail<'a>,
     required: &Required<'a>,
     object: &Map<String, Value>,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     let present = object
         .iter()
@@ -123,7 +123,7 @@ fn check_value<'a>(
     trail: &mut Trail<'a>,
     expected: &Expected<'a>,
     value: &'a Value,
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     // A blank (`null`/`""` — the shared predicate) is left to
     // whoever fills the form in, whatever the declared type: a blank-form
@@ -153,7 +153,7 @@ fn check_items<'a>(
     trail: &mut Trail<'a>,
     element: &Expected<'a>,
     items: &'a [Value],
-    tally: &mut Tally<'_>,
+    tally: &mut Tally,
 ) {
     for (i, value) in items.iter().enumerate() {
         trail.push_index(i);

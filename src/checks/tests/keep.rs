@@ -1,14 +1,15 @@
-//! `check_params_within`: which findings it reports, and the count of the
-//! others.
+//! Which findings a check reports when it keeps a number of them, and the count
+//! of the others.
 
-use super::{definitions, params_findings};
-use crate::{Checked, Definitions, Finding, Schema, check_params_within};
-use serde_json::{Value, json};
+use super::{definitions, every, params_findings};
+use crate::{FieldType, Finding, Findings, Schema, SchemaType, check_definitions, check_params};
+use serde_json::json;
 
-fn within(defs: &Definitions, params: &Value, keep: usize) -> (Vec<Finding>, Checked) {
-    let mut found = Vec::new();
-    let checked = check_params_within(defs, params, keep, &mut |finding| found.push(finding));
-    (found, checked)
+fn findings(reported: Vec<Finding>, unreported: u64) -> Findings {
+    Findings {
+        reported,
+        unreported,
+    }
 }
 
 fn missing(keys: &[&str]) -> Vec<Finding> {
@@ -52,20 +53,17 @@ fn the_first_findings_are_reported_and_the_others_counted() {
         (usize::MAX, &all[..], 0),
     ] {
         assert_eq!(
-            within(&defs, &params, keep),
-            (missing(reported), Checked { unreported }),
+            check_params(&defs, &params, keep),
+            findings(missing(reported), unreported),
             "keep {keep}"
         );
     }
 }
 
 #[test]
-fn params_that_are_not_an_object_leave_nothing_unreported() {
+fn params_that_are_not_an_object_are_counted_as_one() {
     let defs = definitions("type: object\nrequired: [a]\nproperties:\n  a: { type: string }\n");
-    assert_eq!(
-        within(&defs, &json!([1]), 0),
-        (vec![], Checked { unreported: 0 })
-    );
+    assert_eq!(check_params(&defs, &json!([1]), 0), findings(vec![], 1));
 }
 
 #[test]
@@ -101,13 +99,8 @@ properties:
     for keep in 0..=all.len() + 1 {
         let reported = keep.min(all.len());
         assert_eq!(
-            within(&defs, &params, keep),
-            (
-                all[..reported].to_vec(),
-                Checked {
-                    unreported: (all.len() - reported) as u64,
-                }
-            ),
+            check_params(&defs, &params, keep),
+            findings(all[..reported].to_vec(), (all.len() - reported) as u64),
             "keep {keep}"
         );
     }
@@ -125,18 +118,12 @@ fn a_required_key_that_is_there_is_not_counted() {
     };
     let mut all = missing(&["b", "c"]);
     all.push(unknown);
+    assert_eq!(check_params(&defs, &params, 3), findings(all.clone(), 0));
     assert_eq!(
-        within(&defs, &params, 3),
-        (all.clone(), Checked { unreported: 0 })
+        check_params(&defs, &params, 1),
+        findings(missing(&["b"]), 2)
     );
-    assert_eq!(
-        within(&defs, &params, 1),
-        (missing(&["b"]), Checked { unreported: 2 })
-    );
-    assert_eq!(
-        within(&defs, &params, 0),
-        (vec![], Checked { unreported: 3 })
-    );
+    assert_eq!(check_params(&defs, &params, 0), findings(vec![], 3));
 }
 
 #[test]
@@ -144,13 +131,10 @@ fn a_required_key_listed_twice_is_reported_once() {
     let yaml = "type: object\nrequired: [a, b, a]\nproperties:\n  a: { type: string }\n  b: { type: string }\n";
     let defs = definitions(yaml);
     assert_eq!(params_findings(yaml, json!({})), missing(&["a", "b"]));
+    assert_eq!(check_params(&defs, &json!({}), 0), findings(vec![], 2));
     assert_eq!(
-        within(&defs, &json!({}), 0),
-        (vec![], Checked { unreported: 2 })
-    );
-    assert_eq!(
-        within(&defs, &json!({ "a": "1" }), 9),
-        (missing(&["b"]), Checked { unreported: 0 })
+        check_params(&defs, &json!({ "a": "1" }), 9),
+        findings(missing(&["b"]), 0)
     );
 }
 
@@ -163,12 +147,12 @@ fn a_required_key_with_no_property_is_checked() {
     let a: &mut Schema = defs.properties.get_mut("a").expect("a");
     a.required = vec!["inner".into()];
     assert_eq!(
-        within(&defs, &json!({ "a": {} }), 9),
-        (missing(&["ghost", "a.inner"]), Checked { unreported: 0 })
+        check_params(&defs, &json!({ "a": {} }), 9),
+        findings(missing(&["ghost", "a.inner"]), 0)
     );
     assert_eq!(
-        within(&defs, &json!({ "a": { "inner": 1 }, "ghost": 1 }), 9),
-        (
+        check_params(&defs, &json!({ "a": { "inner": 1 }, "ghost": 1 }), 9),
+        findings(
             vec![
                 Finding::UnknownKey {
                     key: "a.inner".into()
@@ -177,7 +161,44 @@ fn a_required_key_with_no_property_is_checked() {
                     key: "ghost".into()
                 },
             ],
-            Checked { unreported: 0 }
+            0
         )
     );
+}
+
+#[test]
+fn the_definitions_check_keeps_the_first_ones_too() {
+    let defs = definitions(
+        r#"
+type: object
+properties:
+  a: { type: string, format: currency, enum: [{ value: x, label: X }] }
+  b: { type: string, format: date, enum: [{ value: "2026-01-01", label: first }] }
+  c: { type: array, items: { type: number, format: date } }
+  d: { type: object, properties: { e: { type: integer, format: date-time } } }
+"#,
+    );
+    let ignored = |key: &str, format: &str, schema_type| Finding::FormatIgnored {
+        key: key.into(),
+        format: format.into(),
+        schema_type,
+    };
+    let all = vec![
+        ignored("a", "currency", SchemaType::String),
+        Finding::EnumLabelsIgnored {
+            key: "b".into(),
+            field_type: FieldType::Date,
+        },
+        ignored("c", "date", SchemaType::Number),
+        ignored("d.e", "date-time", SchemaType::Integer),
+    ];
+    assert_eq!(every(check_definitions(&defs, usize::MAX)), all);
+    for keep in 0..=5 {
+        let reported = keep.min(4);
+        assert_eq!(
+            check_definitions(&defs, keep),
+            findings(all[..reported].to_vec(), (4 - reported) as u64),
+            "keep {keep}"
+        );
+    }
 }

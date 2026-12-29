@@ -4,7 +4,7 @@
 
 The limits a document is read under can be set. Breaking: an error now says by
 type whether a document is not well-formed, over a limit, or breaks a rule at one
-place.
+place, and the checks return what they find.
 
 ### Limits
 
@@ -77,6 +77,40 @@ The one-line text (`Display`) of some errors changes:
 
 `yaml::TreeError` displays at most 200 characters, without control and
 bidirectional characters, as every other error does.
+
+### Checks
+
+`check_params` and `check_definitions` take the number of findings to report and
+return `Findings`, where they called a function with each one. `reported` holds the
+first ones, `unreported` counts the others, and `is_empty` says whether there is no
+problem at all.
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `let checked = check_params_within(&defs, &params, 100, &mut \|finding\| show(finding));` | `let findings = check_params(&defs, &params, 100);`, then `for finding in findings.reported { show(finding) }` |
+| `checked.unreported` | `findings.unreported` |
+| `check_params(&defs, &params, &mut \|finding\| show(finding));` | `check_params(&defs, &params, keep)`, with the most findings you will show as `keep`. The findings are now held in a list, so `usize::MAX` keeps every one in memory |
+| `check_definitions(&defs, &mut \|finding\| show(finding));` | `check_definitions(&defs, keep)` in the same way; it had no limit |
+| `Checked`, `Report` | removed |
+
+`check_definitions` reported every finding; it now reports the first `keep` and
+counts the others in `unreported`, as `check_params` does.
+
+Params whose outermost value is not an object were not checked, and nothing said
+so. Now:
+
+| Params | 0.1 | 0.2.0 |
+| --- | --- | --- |
+| a list, a string (an empty one too), a number or a boolean | nothing | `Finding::RootNotObject { actual }`, where `actual` is the JSON type name, such as `"array"` |
+| `null`, which an empty document reads as | nothing | checked as `{}`: a `MissingRequired` for each required key |
+
+`Finding` may gain variants in a minor version, so a `match` over it needs a `_` arm.
+`Finding::code()` is a fixed name (`"missing_required"`) and `Finding::key()` is
+where the problem is, so that arm can still say both:
+
+| 0.1 | 0.2.0 |
+| --- | --- |
+| `match finding { /* every variant */ }` | `match finding { /* the ones you word */ other => show(other.code(), other.key()) }` |
 
 ## 0.1.2
 

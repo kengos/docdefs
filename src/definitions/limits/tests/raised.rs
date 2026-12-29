@@ -3,7 +3,7 @@
 
 use super::{SchemaLimits, code, of_depth, over_limit, read_under};
 use crate::definitions::parse_definitions;
-use crate::{Definitions, Error, Finding, Limit, check_params_within, parse_params};
+use crate::{Definitions, Error, Finding, Limit, check_params, parse_params};
 
 /// Reads `at` under `limits`, over whose `limit` the default refuses it, and
 /// checks the whole refusal of `past` for the same limit, which is `most`: the path
@@ -88,10 +88,9 @@ fn a_raised_number_of_enum_values() {
     // Params are checked against every value, those past the default too.
     let found = |params: &str| {
         let params = parse_params(params).expect("params");
-        let mut found = Vec::new();
-        let checked = check_params_within(&defs, &params, 10, &mut |finding| found.push(finding));
-        assert_eq!(checked.unreported, 0);
-        found
+        let found = check_params(&defs, &params, 10);
+        assert_eq!(found.unreported, 0);
+        found.reported
     };
     assert_eq!(found("code: v257"), []);
     assert_eq!(found("code: v300"), []);

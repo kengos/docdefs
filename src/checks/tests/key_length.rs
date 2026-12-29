@@ -1,7 +1,7 @@
 //! The length a finding's key is cut to, in characters, through the two entry
 //! points.
 
-use super::params_findings;
+use super::{every, params_findings};
 use crate::{Definitions, Finding, SchemaType, check_definitions};
 use serde_json::json;
 
@@ -91,10 +91,8 @@ fn the_definitions_check_cuts_its_keys_too() {
         "k".repeat(1001)
     ))
     .expect("definitions");
-    let mut found = Vec::new();
-    check_definitions(&defs, &mut |finding| found.push(finding));
     assert_eq!(
-        found,
+        every(check_definitions(&defs, usize::MAX)),
         vec![Finding::FormatIgnored {
             key: format!("{}…", "k".repeat(1000)),
             format: "currency".into(),
