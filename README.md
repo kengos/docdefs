@@ -59,9 +59,9 @@ properties:
 - `check_params` and `check_definitions` return `Findings`: the first ones, up to
   the number you give, in `reported`, and the count of the others in
   `unreported`. `is_empty` says whether there is no problem at all.
-- `check_params` reports nothing, and counts nothing, when the outermost value of the params
-  is not an object (a list, a string, or the `null` of an empty document). Check
-  for one if you need it.
+- Params whose outermost value is not an object (a list, a string) are one
+  finding, `RootNotObject`. The `null` of an empty document is checked as an empty
+  object, so each required key is missing.
 - The `key` of a `Finding` is built from the input's own keys, unsanitized.
   Sanitize it before you show or log it, for example with `Echo`. A key of more
   than 1,000 characters is cut to its first 1,000, followed by `…`.

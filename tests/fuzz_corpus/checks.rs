@@ -1,5 +1,6 @@
 //! The property of the `check` fuzz target, which includes this file: the
-//! findings a check reports are the first of all of them, and it counts the rest.
+//! findings a check reports are the first of all of them, and it counts the rest;
+//! params are one finding when they are not an object, and `null` is an empty one.
 
 use docdefs::{
     Finding, Findings, check_definitions, check_params, parse_definitions, parse_params,
@@ -14,9 +15,14 @@ pub fn check(text: &str, keep: impl Fn(usize) -> usize) -> Option<Vec<Finding>> 
     let defs = parse_definitions(defs).ok()?;
     let params = parse_params(params).ok()?;
     let mut all = first_of_all(&keep, |keep| check_definitions(&defs, keep));
-    all.extend(first_of_all(&keep, |keep| {
-        check_params(&defs, &params, keep)
-    }));
+    let of_params = first_of_all(&keep, |keep| check_params(&defs, &params, keep));
+    let refused = matches!(&of_params[..], [Finding::RootNotObject { .. }]);
+    assert_eq!(refused, !params.is_object() && !params.is_null());
+    if params.is_null() {
+        let empty = check_params(&defs, &serde_json::json!({}), usize::MAX);
+        assert_eq!(of_params, empty.reported);
+    }
+    all.extend(of_params);
     Some(all)
 }
 

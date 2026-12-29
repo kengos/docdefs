@@ -93,6 +93,14 @@ problem at all.
 | `check_definitions(&defs, &mut \|finding\| show(finding));` | `check_definitions(&defs, keep)` in the same way; it had no limit |
 | `Checked`, `Report` | removed |
 
+Params whose outermost value is not an object were not checked, and nothing said
+so. Now:
+
+| Params | 0.1 | 0.2.0 |
+| --- | --- | --- |
+| a list, a string (an empty one too), a number or a boolean | nothing | `Finding::RootNotObject { actual }`, where `actual` is the JSON type name, such as `"array"` |
+| `null`, which an empty document reads as | nothing | checked as `{}`: a `MissingRequired` for each required key |
+
 ## 0.1.2
 
 - `check_params_within` checks params and reports at most the number of findings

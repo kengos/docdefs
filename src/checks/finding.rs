@@ -56,6 +56,9 @@ pub enum Finding {
     },
     /// A scalar that is not one of the declared `enum` values.
     EnumMismatch { key: String },
+    /// Params whose outermost value is not an object, so nothing in them is
+    /// checked. It has no key. `actual` is the value's JSON type name.
+    RootNotObject { actual: &'static str },
 }
 
 /// What a length counts.

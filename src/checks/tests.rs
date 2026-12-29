@@ -277,10 +277,16 @@ properties:
 }
 
 #[test]
-fn params_that_are_not_an_object_are_not_checked() {
+fn params_that_are_not_an_object_are_one_finding_and_null_is_an_empty_one() {
     let yaml = "type: object\nrequired: [a]\nproperties:\n  a: { type: string }\n";
-    assert_eq!(params_findings(yaml, json!([1])), vec![]);
-    assert_eq!(params_findings(yaml, json!(null)), vec![]);
+    assert_eq!(
+        params_findings(yaml, json!([1])),
+        vec![Finding::RootNotObject { actual: "array" }]
+    );
+    assert_eq!(
+        params_findings(yaml, json!(null)),
+        vec![Finding::MissingRequired { key: "a".into() }]
+    );
 }
 
 #[test]

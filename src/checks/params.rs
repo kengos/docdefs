@@ -8,7 +8,7 @@ use super::tally::{Findings, Tally};
 use crate::definitions::{Definitions, SchemaType};
 use crate::params::is_blank;
 use crate::yaml::trail::Trail;
-use constraints::check_constraints;
+use constraints::{check_constraints, json_type};
 use expected::{Expected, Fields, Required};
 use serde_json::{Map, Value};
 
@@ -24,8 +24,10 @@ mod expected;
 /// unknown key is reported at its top and never entered. A key that `required`
 /// lists twice is one problem when it is missing.
 ///
-/// Params whose outermost value is not an object are not checked and count as
-/// no problem, so a caller that needs an object checks for one itself.
+/// Params whose outermost value is not an object are one problem,
+/// [`Finding::RootNotObject`], and nothing in them is checked. `null`, which an
+/// empty document reads as, is checked as an empty object: each required key is
+/// missing.
 ///
 /// ```
 /// use docdefs::{Finding, check_params, parse_definitions, parse_params};
@@ -48,9 +50,20 @@ mod expected;
 /// ```
 pub fn check_params(defs: &Definitions, params: &Value, keep: usize) -> Findings {
     let mut tally = Tally::new(keep);
-    if let Some(object) = params.as_object() {
-        let fields = Fields::of_root(defs);
-        check_object(&mut Trail::default(), &fields, object, &mut tally);
+    let nothing = Map::new();
+    let root = match params {
+        Value::Object(object) => Some(object),
+        Value::Null => Some(&nothing),
+        _ => None,
+    };
+    match root {
+        Some(object) => {
+            let fields = Fields::of_root(defs);
+            check_object(&mut Trail::default(), &fields, object, &mut tally);
+        }
+        None => tally.add(|| Finding::RootNotObject {
+            actual: json_type(params),
+        }),
     }
     tally.finish()
 }

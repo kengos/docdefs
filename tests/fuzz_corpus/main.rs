@@ -237,7 +237,7 @@ fn check_seeds() {
     }
     assert!(read >= 3, "{read} check seeds parse");
     // Every kind of finding the two checks make.
-    assert_eq!(kinds.len(), 8);
+    assert_eq!(kinds.len(), 9);
 }
 
 #[test]

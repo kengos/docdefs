@@ -6,6 +6,7 @@
 
 use docdefs::{
     Definitions, Finding, SchemaType, check_definitions, check_params, parse_definitions,
+    parse_params,
 };
 use serde_json::{Value, json};
 
@@ -42,6 +43,38 @@ fn params_that_fit_have_no_finding() {
     for keep in [0, 100] {
         assert_eq!(checked(json!({ "code": "A-1" }), keep), (vec![], 0, true));
     }
+}
+
+#[test]
+fn params_that_are_not_an_object_are_one_finding() {
+    for (params, actual) in [
+        (json!([1]), "array"),
+        (json!([]), "array"),
+        (json!("a"), "string"),
+        (json!(""), "string"),
+        (json!(1), "number"),
+        (json!(false), "boolean"),
+    ] {
+        let not_an_object = Finding::RootNotObject { actual };
+        assert_eq!(
+            checked(params.clone(), 100),
+            (vec![not_an_object], 0, false)
+        );
+        assert_eq!(checked(params, 0), (vec![], 1, false));
+    }
+}
+
+#[test]
+fn params_that_are_null_are_checked_as_an_empty_object() {
+    assert_eq!(checked(json!(null), 100), (vec![missing_code()], 0, false));
+    assert_eq!(checked(json!({}), 100), (vec![missing_code()], 0, false));
+    assert_eq!(checked(json!(null), 0), (vec![], 1, false));
+    // An empty document reads as `null`, and nothing is wrong with it when
+    // nothing is required.
+    let defs = parse_definitions("type: object\nproperties:\n  code: { type: string }\n")
+        .expect("definitions");
+    let empty = parse_params("").expect("an empty document");
+    assert!(check_params(&defs, &empty, 100).is_empty());
 }
 
 #[test]

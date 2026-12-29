@@ -61,9 +61,9 @@ fn the_first_findings_are_reported_and_the_others_counted() {
 }
 
 #[test]
-fn params_that_are_not_an_object_leave_nothing_unreported() {
+fn params_that_are_not_an_object_are_counted_as_one() {
     let defs = definitions("type: object\nrequired: [a]\nproperties:\n  a: { type: string }\n");
-    assert_eq!(check_params(&defs, &json!([1]), 0), findings(vec![], 0));
+    assert_eq!(check_params(&defs, &json!([1]), 0), findings(vec![], 1));
 }
 
 #[test]

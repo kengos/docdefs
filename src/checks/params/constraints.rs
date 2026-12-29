@@ -125,8 +125,8 @@ fn check_enum(trail: &Trail<'_>, schema: &Schema, value: &Value, tally: &mut Tal
     }
 }
 
-/// The JSON type word for a mismatch message; values are never echoed.
-fn json_type(value: &Value) -> &'static str {
+/// The JSON type word for a value of the wrong type; values are never echoed.
+pub(super) fn json_type(value: &Value) -> &'static str {
     match value {
         Value::Null => "null",
         Value::Bool(_) => "boolean",
