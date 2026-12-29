@@ -197,8 +197,7 @@ entries of an `enum`.
 
 A document near the depth limit needs up to 4 MiB of stack in a debug build
 (`yaml::DEEP_DOCUMENT_STACK`), and so does a schema near the most its depth can
-be. On a smaller stack lower the `depth` of
-both.
+be. On a smaller stack lower the `depth` of both.
 
 ## Features
 
@@ -208,13 +207,18 @@ both.
 ## Versions
 
 Before 1.0, a minor version (0.3.0) may hold breaking changes and a patch
-version does not. A new `Error` variant counts as breaking, so a `match` over
-every variant is safe. A new `Finding`, `Limit` or `Reason` does not, nor does
-a more exact `Reason` for what was `Reason::Shape`, nor a new `FieldType`: a
-`match` over one of these four needs a `_` arm. A new field of `Definitions`,
-`Schema`, `FormatVariant` or `LabeledEnumValue` does not either: build one with
-its `new`, then set its public fields. `docdefs::internal` is not part of the API:
-it may change in any minor version without a note. See [CHANGELOG.md](CHANGELOG.md).
+version does not. A new `Error` variant counts as breaking, and so does a new
+field of an `Error` or `Finding` variant, so a `match` over every variant of
+`Error` is safe. `SchemaType`, `EnumEntry`, `Bound`, `Counted` and `yaml::Value`
+are closed in the same way. A new `Finding`, `Limit` or `Reason` comes only in a
+minor version and is not listed as breaking, nor is a more exact `Reason` for
+what was `Reason::Shape`, nor a new `FieldType` or `yaml::YamlErrorKind`: a
+`match` over one of these five needs a `_` arm. A new field of `Definitions`,
+`Schema`, `FormatVariant` or `LabeledEnumValue` is not either: build one with its
+`new`, then set its public fields. `Findings`, `LimitError`, `yaml::YamlError` and
+`yaml::Over` may gain a field too: read their fields, and take one apart with
+`..`. `docdefs::internal` is not part of the API: it may change in any minor
+version without a note. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Releasing
 
