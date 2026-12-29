@@ -17,6 +17,46 @@ fn parses_yaml_params() {
 }
 
 #[test]
+fn every_kind_of_value_becomes_the_json_it_is() {
+    let params = parse_params(
+        "[~, true, -3, 7, 18446744073709551615, 1.5, -0.0, text, [], {}, { b: [1], a: x }]",
+    )
+    .expect("parse");
+    let expected = json!([
+        null,
+        true,
+        -3,
+        7,
+        18_446_744_073_709_551_615_u64,
+        1.5,
+        -0.0,
+        "text",
+        [],
+        {},
+        { "b": [1], "a": "x" }
+    ]);
+    assert_eq!(params, expected);
+    // `-0.0 == 0.0`, so the text is compared too.
+    assert_eq!(params.to_string(), expected.to_string());
+}
+
+#[test]
+fn a_tree_no_document_has_becomes_what_serde_json_makes_of_it() {
+    // Built by hand: a key twice, and numbers that are not finite.
+    let entry = |value| (String::from("a"), value);
+    let tree = Node::Mapping(vec![
+        entry(Node::Int(1)),
+        entry(Node::Sequence(vec![
+            Node::Float(f64::NAN),
+            Node::Float(f64::INFINITY),
+        ])),
+    ]);
+    let by_serde_json = serde_json::to_value(&tree).expect("serializes");
+    assert_eq!(by_serde_json, json!({ "a": [null, null] }));
+    assert_eq!(super::json(tree), by_serde_json);
+}
+
+#[test]
 fn rejects_non_finite_numbers() {
     let err = parse_params("amount:\n  total: .inf\n").expect_err("must reject");
     assert_eq!(

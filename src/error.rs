@@ -55,9 +55,6 @@ pub enum Error {
         column: usize,
         message: Echo,
     },
-    /// The document was read, but could not be turned into JSON.
-    #[error("failed to parse JSON: {0}")]
-    Json(Echo),
     /// The document is over a limit.
     #[error("{what} is over a limit{}: {message}", at(.path))]
     OverLimit {
@@ -163,12 +160,6 @@ impl Reason {
 fn at(path: &Option<Echo>) -> String {
     path.as_ref()
         .map_or_else(String::new, |path| format!(" at `{path}`"))
-}
-
-impl From<serde_json::Error> for Error {
-    fn from(err: serde_json::Error) -> Self {
-        Error::Json(Echo::from(err.to_string()))
-    }
 }
 
 impl Error {

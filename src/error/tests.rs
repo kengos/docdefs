@@ -371,10 +371,3 @@ fn the_line_of_each_kind_says_the_document_and_the_place() {
          not allowed"
     );
 }
-
-#[test]
-fn a_json_failure_stays_a_json_error() {
-    let refused = serde_json::from_str::<i32>("{").expect_err("not a number");
-    let err = Error::from(refused);
-    assert!(matches!(err, Error::Json(_)), "got: {err:?}");
-}

@@ -105,7 +105,6 @@ fn record(name: &str, result: &Result<Option<String>, Error>) -> String {
             reason = reason.as_str(),
             path = shown(path),
         ),
-        Error::Json(message) => format!("json\nmessage: {message}"),
     };
     format!("## {name}\n{body}\n")
 }
