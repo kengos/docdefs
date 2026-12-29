@@ -13,8 +13,7 @@
 
 use crate::error::Error;
 use crate::read;
-use crate::yaml::Document;
-use limits::SchemaLimits;
+use crate::yaml::{Document, Limits};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -26,6 +25,7 @@ mod tests;
 
 pub use limits::{
     MAX_DISPLAY_FORMATS, MAX_ENUM_VALUES, MAX_KEY_PATH, MAX_SCHEMA_DEPTH, MAX_SCHEMA_NODES,
+    SchemaLimits,
 };
 pub use schema::{EnumEntry, FieldType, FormatVariant, LabeledEnumValue, Schema, SchemaType};
 
@@ -39,9 +39,8 @@ pub use schema::{EnumEntry, FieldType, FormatVariant, LabeledEnumValue, Schema, 
     doc,
     doc = "\nRead a document with [`parse_definitions`]. The limits on its depth, its \
            number of schema nodes, the length of its key paths, the values of an \
-           `enum` and the formats of a `displayFormats` ([`MAX_SCHEMA_DEPTH`], \
-           [`MAX_SCHEMA_NODES`], [`MAX_KEY_PATH`], [`MAX_ENUM_VALUES`], \
-           [`MAX_DISPLAY_FORMATS`]) are checked there, not by this type's `Deserialize`: \
+           `enum` and the formats of a `displayFormats` ([`SchemaLimits`]) are \
+           checked there, not by this type's `Deserialize`: \
            a `Definitions` read with `serde` directly has none of them, nor the checks \
            that the root is `type: object` and that each key sits on a type it applies to."
 )]
@@ -71,20 +70,40 @@ pub struct Definitions {
 /// Parses definitions from YAML (or JSON, which is a YAML subset): refuses
 /// non-finite numbers, locates structural errors to their field path, and
 /// enforces the schema caps.
+///
+/// It reads under the default [`Limits`] and [`SchemaLimits`];
+/// [`parse_definitions_with`] takes others.
 pub fn parse_definitions(input: &str) -> Result<Definitions, Error> {
-    read_definitions(&read::document(input, "definitions")?)
+    parse_definitions_with(input, &Limits::default(), &SchemaLimits::default())
+}
+
+/// [`parse_definitions`], with the document read under the limits of `document`
+/// and its schema checked against those of `schema`.
+pub fn parse_definitions_with(
+    input: &str,
+    document: &Limits,
+    schema: &SchemaLimits,
+) -> Result<Definitions, Error> {
+    read_definitions_with(
+        &read::document_with(input, "definitions", document)?,
+        schema,
+    )
 }
 
 /// [`parse_definitions`] over a document that [`crate::yaml::parse`] has
 /// already read, for a caller that also looks at its tree.
 pub fn read_definitions(doc: &Document<'_>) -> Result<Definitions, Error> {
-    read_within(doc, &SchemaLimits::default())
+    read_definitions_with(doc, &SchemaLimits::default())
 }
 
-/// [`read_definitions`] under `limits`.
-fn read_within(doc: &Document<'_>, limits: &SchemaLimits) -> Result<Definitions, Error> {
-    shape::check_depth(doc.tree(), limits)?;
+/// [`read_definitions`] with the schema checked against the limits of `schema`.
+/// The typed read is under the limits the document was read with.
+pub fn read_definitions_with(
+    doc: &Document<'_>,
+    schema: &SchemaLimits,
+) -> Result<Definitions, Error> {
+    shape::check_depth(doc.tree(), schema)?;
     let defs: Definitions = read::typed(doc, "definitions")?;
-    shape::check_shape(&defs, limits)?;
+    shape::check_shape(&defs, schema)?;
     Ok(defs)
 }

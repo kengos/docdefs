@@ -6,9 +6,9 @@ use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 /// One node of a document that passed [`super::parse`].
 ///
 /// In a tree [`super::parse`] returned, a [`Value::Float`] is finite, a
-/// mapping's keys are distinct, and nothing nests deeper than
-/// [`super::MAX_DEPTH`]. The variants are public, so a tree built by hand
-/// holds none of that. A mapping keeps its entries in document order.
+/// mapping's keys are distinct, and nothing nests deeper than the limit it was
+/// read under ([`super::Limits::depth`]). The variants are public, so a tree
+/// built by hand holds none of that. A mapping keeps its entries in document order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     /// `null`, `~`, or no value.

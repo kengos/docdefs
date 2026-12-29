@@ -1,6 +1,6 @@
 # Mutants no test can detect, each with why.
 exclude_re = [
-    # PARSER_DEPTH is a backstop: the reader refuses at MAX_DEPTH first, so a
-    # higher value changes no result.
+    # The depth the parser is set to (`Limits::parser_depth`) is a backstop: the
+    # reader refuses at its own limit first, so a higher one changes no result.
     "src/yaml/parser\\.rs:.*replace \\+ with \\*",
 ]

@@ -2,7 +2,8 @@
 //! exactly when they are the same, and each function is the crate's own read.
 
 use super::*;
-use crate::yaml::{Value, parse};
+use crate::Limit;
+use crate::yaml::{Limits, Value, parse};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]
@@ -44,6 +45,46 @@ fn only_an_unknown_key_names_a_field() {
 fn a_refusal_of_the_door_holds_no_failure() {
     let refused = parse("a: 1\na: 2\n").expect_err("a duplicate key");
     assert_eq!(Failure::of(&refused), None);
+}
+
+/// The tree and the typed read are both under the limits given: the input is
+/// over the default ones.
+#[test]
+fn a_document_is_read_under_the_limits_given() {
+    let input = format!("[&a 1{}]", ", *a".repeat(100_001));
+    let refused = document(&input, "doc").expect_err("over the default");
+    assert!(
+        matches!(
+            refused,
+            Error::OverLimit {
+                what: "doc",
+                limit: Limit::AliasEvents,
+                most: 100_000,
+                ..
+            }
+        ),
+        "{refused:?}"
+    );
+    let raised = Limits::default().with_alias_events(100_001);
+    let read = document_with(&input, "doc", &raised).expect("the raised limit reads it");
+    assert_eq!(read.typed::<Vec<u8>>(), Ok(vec![1; 100_002]));
+
+    let lowered = Limits::default().with_nodes(2);
+    assert_eq!(
+        document_with("[1, 2]", "doc", &lowered).map(|_| ()),
+        Err(Error::OverLimit {
+            what: "doc",
+            limit: Limit::Nodes,
+            most: 2,
+            given: None,
+            path: None,
+            line: 1,
+            column: 5,
+            message: "the document holds more than 2 keys, values, lists and mappings in all, \
+                      aliases expanded at line 1, column 5"
+                .into(),
+        })
+    );
 }
 
 #[test]

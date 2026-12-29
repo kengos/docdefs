@@ -1,4 +1,8 @@
-//! The name of every limit, and the limit whose number decides it.
+//! The name of every limit, and the limit whose number decides it. What a
+//! document over each one is refused with, when a caller sets it, is in
+//! `settable.rs`.
+
+mod settable;
 
 use super::Limit;
 

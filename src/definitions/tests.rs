@@ -3,6 +3,7 @@
 //! field-type mapping live in the child modules.
 
 mod caps;
+mod deep;
 mod display_formats;
 mod key_path;
 mod mapping;

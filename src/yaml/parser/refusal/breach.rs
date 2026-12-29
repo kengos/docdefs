@@ -41,8 +41,9 @@ impl Breach {
         Some(Breach { limit, most, words })
     }
 
-    /// The budgets left out are the ones `parser.rs` sets so high that no
-    /// document reaches them.
+    /// The budgets left out are the ones no document reaches: `parser.rs` sets
+    /// them to no limit, or they count what this crate does not read (comments,
+    /// merges, a second document).
     fn of_budget(breach: &BudgetBreach, limits: &Limits) -> Option<Breach> {
         let (limit, most, words) = match breach {
             BudgetBreach::Depth { .. } => (Limit::Depth, limits.depth(), None),

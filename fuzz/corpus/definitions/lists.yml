@@ -1,0 +1,10 @@
+type: object
+required: [state]
+properties:
+  state:
+    type: string
+    enum: [new, { value: sent, label: 出荷済み }, done, lost]
+  total:
+    type: number
+    format: currency
+    displayFormats: [{ id: default }, { id: short, label: 短い }, { id: long }]

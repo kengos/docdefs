@@ -1,15 +1,39 @@
-//! How much a document may hold: the four values a read is given ([`Limits`]),
+//! How much a document may hold: the four values a caller sets ([`Limits`]),
 //! and the ones that follow from them.
 //!
 //! What is refused over a limit, and in which words, is decided where the
 //! document is read (`build.rs`, `parser.rs` and `parser/refusal.rs`).
 
 use super::{MAX_ALIAS_EVENTS, MAX_DEPTH, MAX_INPUT_BYTES};
+use crate::limit::{Limit, LimitError};
 
-/// The limits of one read. The default is what every public function reads
-/// with.
+/// The limits a document is read under. [`parse_with`](super::parse_with) and
+/// the other functions that end in `_with` take them; every other function
+/// reads under the default.
+///
+/// A limit can be lowered to 0, and raised as far as a `usize` goes, except the
+/// depth. What a document inside raised limits takes to read, in time and in
+/// memory, is the caller's to bound. The other limits on a document follow from
+/// these ([`Limit::setting`]): its text, and the text copied for its anchors, may
+/// each be as many bytes as the input, and the values under its anchors twice as
+/// many as the events its aliases replay.
+///
+/// ```
+/// use docdefs::Limit;
+/// use docdefs::yaml::{self, Limits};
+///
+/// let limits = Limits::default().with_input_bytes(8).with_depth(2)?;
+/// assert!(yaml::parse_with("{\"a\": 1}", &limits).is_ok());
+/// let refused = yaml::parse_with("{\"a\": 12}", &limits).expect_err("9 bytes");
+/// let over = refused.over.expect("a limit");
+/// assert_eq!((over.limit, over.most, over.given), (Limit::InputBytes, 8, Some(9)));
+///
+/// let error = Limits::default().with_depth(121).expect_err("120 is the most");
+/// assert_eq!((error.limit, error.given, error.most), (Limit::Depth, 121, 120));
+/// # Ok::<(), docdefs::LimitError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Limits {
+pub struct Limits {
     input_bytes: usize,
     depth: usize,
     nodes: usize,
@@ -28,24 +52,73 @@ impl Default for Limits {
 }
 
 impl Limits {
-    /// The largest input, in bytes.
-    pub(crate) fn input_bytes(&self) -> usize {
+    /// Sets [`Self::input_bytes`]. A document is refused for its text too when
+    /// that is over this number, and some of it counts for more bytes than are
+    /// written: a standard tag (`!!int`) for its expanded name, the escapes
+    /// `\L` and `\P` for three bytes, an alias for the text it stands for. So an
+    /// input inside the limit may be refused all the same.
+    #[must_use]
+    pub fn with_input_bytes(self, bytes: usize) -> Self {
+        Limits {
+            input_bytes: bytes,
+            ..self
+        }
+    }
+
+    /// Sets [`Self::depth`], up to [`MAX_DEPTH`]: reading a document nested
+    /// deeper can overflow the stack, which ends the process.
+    pub fn with_depth(self, levels: usize) -> Result<Self, LimitError> {
+        if levels > MAX_DEPTH {
+            return Err(LimitError {
+                limit: Limit::Depth,
+                given: levels,
+                most: MAX_DEPTH,
+            });
+        }
+        Ok(Limits {
+            depth: levels,
+            ..self
+        })
+    }
+
+    /// Sets [`Self::nodes`].
+    #[must_use]
+    pub fn with_nodes(self, nodes: usize) -> Self {
+        Limits { nodes, ..self }
+    }
+
+    /// Sets [`Self::alias_events`]. It bounds memory as well as time: the reader
+    /// keeps every value under an anchor, used or not, up to twice this many of
+    /// them, whatever the size of the input and whatever [`Self::nodes`] is. A
+    /// caller short of memory lowers [`Self::input_bytes`], [`Self::nodes`] and this.
+    #[must_use]
+    pub fn with_alias_events(self, events: usize) -> Self {
+        Limits {
+            alias_events: events,
+            ..self
+        }
+    }
+
+    /// The largest input, in bytes. The default is [`MAX_INPUT_BYTES`].
+    pub fn input_bytes(&self) -> usize {
         self.input_bytes
     }
 
     /// How many collections deep a document may nest, counting the outermost.
-    pub(crate) fn depth(&self) -> usize {
+    /// The default is [`MAX_DEPTH`].
+    pub fn depth(&self) -> usize {
         self.depth
     }
 
     /// How many keys, values, lists and mappings a document may hold, with its
-    /// aliases expanded.
-    pub(crate) fn nodes(&self) -> usize {
+    /// aliases expanded. The default is 4,000,000.
+    pub fn nodes(&self) -> usize {
         self.nodes
     }
 
-    /// How many events the aliases of a document may replay in all.
-    pub(crate) fn alias_events(&self) -> usize {
+    /// How many events the aliases of a document may replay in all. The default
+    /// is [`MAX_ALIAS_EVENTS`].
+    pub fn alias_events(&self) -> usize {
         self.alias_events
     }
 }
